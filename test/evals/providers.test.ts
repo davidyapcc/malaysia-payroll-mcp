@@ -323,7 +323,7 @@ describe("Providers and concurrency validation", () => {
     expect(result.content).toEqual([{ type: "text", text: "Anthropic response" }]);
   });
 
-  it("marks the system prompt and the request for prompt caching", async () => {
+  it("marks only the system prompt for prompt caching", async () => {
     const { fetchFn, calls } = captureFetch({
       id: "msg_1",
       type: "message",
@@ -341,7 +341,7 @@ describe("Providers and concurrency validation", () => {
       system: "sys",
       messages: [{ role: "user", content: "hi" }],
     });
-    expect(calls[0]?.body.cache_control).toEqual({ type: "ephemeral" });
+    expect(calls[0]?.body.cache_control).toBeUndefined();
     expect(calls[0]?.body.system).toEqual([
       { type: "text", text: "sys", cache_control: { type: "ephemeral" } },
     ]);
