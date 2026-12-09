@@ -119,6 +119,13 @@ Swapping the judge for a local Qwen3-14B caught 0 of the 6 seeded bad answers, w
 
 The server also runs as a remote MCP endpoint on a Cloudflare Worker, for clients that can't start a local process, such as custom connectors in claude.ai or ChatGPT ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). It serves `/mcp` over stateless HTTP to clients on the 2026-07-28 protocol revision and to 2025-era clients.
 
+**Live:** `https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`, free, with GitHub sign-in.
+
+- **claude.ai:** Settings, then Connectors, then **Add custom connector**, with that URL.
+- **Claude Code:** `claude mcp add --transport http malaysia-payroll https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`, then run `/mcp` to sign in.
+
+It runs on Cloudflare's Free plan, so the whole Worker stops answering for the day after 100,000 requests. For heavy use, install the npm package instead.
+
 **Sign-in:** `/mcp` needs an OAuth 2.1 token ([ADR 0008](docs/adr/0008-oauth-on-the-remote-endpoint.md)). Your MCP client finds the authorization server from the `401` it gets, registers itself (a Client ID Metadata Document, or dynamic registration), and opens a consent page; you sign in with GitHub. The token is bound to this endpoint, and each user is rate-limited.
 
 **Privacy:** nothing you send is stored, request and response bodies are never logged (only the tool name, status and latency), and of your GitHub account the server keeps only your user ID and login, never your GitHub token.
