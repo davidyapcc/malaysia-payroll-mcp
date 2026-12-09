@@ -111,7 +111,7 @@ pnpm dev:worker      # local Worker on http://localhost:8787/mcp
 pnpm deploy:worker   # deploy to your Cloudflare account (run `pnpm exec wrangler login` first)
 ```
 
-Pushes to `main` that change the server deploy it from CI once the repository has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets (`.github/workflows/deploy-worker.yml`).
+Each version tag deploys it from CI, so the hosted server and the npm package serve the same code, once the repository has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets (`.github/workflows/deploy-worker.yml`).
 
 ## Development
 

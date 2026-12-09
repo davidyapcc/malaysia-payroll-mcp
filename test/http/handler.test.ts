@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createHttpHandler,
   type HttpHandlerOptions,
+  MAX_LOGGED_BODY_BYTES,
   type RequestLog,
 } from "../../src/http/handler.js";
 import { createServer, SERVER_NAME } from "../../src/mcp/server.js";
@@ -89,7 +90,8 @@ describe("remote HTTP handler", () => {
   });
 
   it("logs the tool name but never the arguments or the result", async () => {
-    const { fetchFn, logs } = setup();
+    // A fixed clock, so a latency such as 41 ms can't look like the age below.
+    const { fetchFn, logs } = setup({ now: () => 0 });
     const connected = await connect(fetchFn);
     await connected.callTool({
       name: "calculate_epf",
@@ -144,11 +146,23 @@ describe("remote HTTP handler", () => {
     await handler(rpc([{ jsonrpc: "2.0", id: 1, method: "ping" }]));
     await handler(rpc({ jsonrpc: "2.0", id: 1 }));
     await handler(rpc(null));
+    await handler(new Request(`${BASE}/mcp`, { method: "POST" }));
 
+    expect(logs).toHaveLength(5);
     for (const entry of logs) {
       expect(entry.rpcMethod).toBeUndefined();
       expect(entry.target).toBeUndefined();
     }
+  });
+
+  it("stops reading a body for the log once it passes the cap", async () => {
+    const { handler, logs } = setup();
+    const padding = "x".repeat(MAX_LOGGED_BODY_BYTES);
+    await handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping", params: { padding } }));
+    await handler(rpc({ jsonrpc: "2.0", id: 2, method: "ping" }));
+
+    expect(logs[0]?.rpcMethod).toBeUndefined();
+    expect(logs[1]?.rpcMethod).toBe("ping");
   });
 
   it("logs the method alone when a tool call names no tool", async () => {
@@ -190,7 +204,16 @@ describe("remote HTTP handler", () => {
     expect(second.status).toBe(429);
     expect(second.headers.get("retry-after")).toBe("60");
     expect(second.headers.get("access-control-allow-origin")).toBe("*");
-    expect(logs[1]).toMatchObject({ status: 429, rateLimited: true, rpcMethod: "ping" });
+    expect(logs[1]).toMatchObject({ status: 429, rateLimited: true });
+  });
+
+  it("doesn't read the body of a rate-limited request", async () => {
+    const { handler, logs } = setup({ rateLimiter: { limit: async () => ({ success: false }) } });
+    const request = rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+    await handler(request);
+
+    expect(request.bodyUsed).toBe(false);
+    expect(logs[0]?.rpcMethod).toBeUndefined();
   });
 
   it("describes itself at / and reports health", async () => {
@@ -231,9 +254,7 @@ describe("remote HTTP handler", () => {
     await expect(handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }))).rejects.toThrow(
       "limiter down",
     );
-    expect(logs).toEqual([
-      { path: "/mcp", httpMethod: "POST", rpcMethod: "ping", status: 500, ms: 5 },
-    ]);
+    expect(logs).toEqual([{ path: "/mcp", httpMethod: "POST", status: 500, ms: 5 }]);
   });
 
   it("logs to the console as JSON by default", async () => {

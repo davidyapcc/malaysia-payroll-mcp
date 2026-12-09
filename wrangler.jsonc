@@ -7,13 +7,14 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "observability": { "enabled": true },
-  // Per-IP limit on /mcp. The Free plan also caps the whole Worker at 100,000 requests a day,
-  // after which requests fail rather than bill: a Free account has no card to charge.
+  // Per-IP limit on /mcp, sized for a shared IP: connectors such as claude.ai call from the vendor's
+  // servers, so one address is many users (ADR 0007). The Free plan also caps the whole Worker at
+  // 100,000 requests a day, after which requests fail rather than bill: a Free account has no card.
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
       "namespace_id": "1001",
-      "simple": { "limit": 60, "period": 60 }
+      "simple": { "limit": 600, "period": 60 }
     }
   ]
 }
