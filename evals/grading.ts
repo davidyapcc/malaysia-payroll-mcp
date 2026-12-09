@@ -511,9 +511,70 @@ function carriedParty(
   return DEDUCTIONS_HEADING_RE.test(line) ? "employee" : previous;
 }
 
-/** Attributes each RM amount in the prose to one or more parties, line by line. */
+/** A Markdown table row, and the separator row under a table's header. */
+const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
+const TABLE_SEPARATOR_RE = /^\s*\|[\s:|-]+\|\s*$/;
+/** A header cell that names a party column: "Employee", "**Employer**", "Employee (RM)". */
+const PARTY_COLUMN_RE = /^[\s*_]*(employee|employer)s?\b/i;
+
+type PartyColumns = readonly (AmountParty | null)[];
+
+interface TableAttributionState extends AttributionState {
+  /** Party of each column of the table being read, or null outside a table with party columns. */
+  readonly columns: PartyColumns | null;
+}
+
+function tableCells(line: string): string[] {
+  return line.trim().slice(1, -1).split("|");
+}
+
+/** The party each header cell names, or null when the row is not a header with a party column. */
+function partyColumnsOf(line: string): PartyColumns | null {
+  if (amountMentionsOf(line).length > 0) return null;
+  const columns = tableCells(line).map((cell): AmountParty | null => {
+    const party = PARTY_COLUMN_RE.exec(cell)?.[1]?.toLowerCase();
+    return party === "employee" || party === "employer" ? party : null;
+  });
+  return columns.some((party) => party !== null) ? columns : null;
+}
+
+/**
+ * Attributes a row under Employee/Employer columns: an amount belongs to its column's party. A cell
+ * outside the party columns, such as the row label, is read as prose of its own.
+ */
+function attributeTableRow(
+  state: TableAttributionState,
+  line: string,
+  columns: PartyColumns,
+): TableAttributionState {
+  const rowAmounts = tableCells(line).flatMap((cell, index): AttributedAmount[] => {
+    const party = columns[index] ?? null;
+    if (party === null)
+      return [...attributeLine({ lastParty: null, attributed: [] }, cell).attributed];
+    return amountMentionsOf(cell).map((amount) => ({ value: amount.value, parties: [party] }));
+  });
+  return { ...state, attributed: [...state.attributed, ...rowAmounts] };
+}
+
+function attributeLineOrRow(state: TableAttributionState, line: string): TableAttributionState {
+  if (!TABLE_ROW_RE.test(line)) return { ...attributeLine(state, line), columns: null };
+  if (TABLE_SEPARATOR_RE.test(line)) return state;
+  const header = partyColumnsOf(line);
+  if (header !== null) return { ...state, columns: header };
+  if (state.columns !== null) return attributeTableRow(state, line, state.columns);
+  return { ...attributeLine(state, line), columns: null };
+}
+
+/**
+ * Attributes each RM amount in the prose to one or more parties, line by line. In a Markdown table
+ * whose header names Employee and Employer columns, each amount belongs to its column's party.
+ */
 function attributeAmounts(prose: string): readonly AttributedAmount[] {
-  return prose.split("\n").reduce(attributeLine, { lastParty: null, attributed: [] }).attributed;
+  return prose.split("\n").reduce<TableAttributionState>(attributeLineOrRow, {
+    lastParty: null,
+    attributed: [],
+    columns: null,
+  }).attributed;
 }
 
 function isHeadlineAmountFound(

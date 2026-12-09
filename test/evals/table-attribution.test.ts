@@ -1,0 +1,115 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { type EvalCase, evaluateLayer1 } from "../../evals/grading.js";
+import { loadEvalCases } from "../../evals/runner.js";
+
+/** Answers from the first live Claude Haiku 5.5 run, which put the figures in Markdown tables. */
+const tableAnswers = JSON.parse(
+  readFileSync(new URL("./fixtures/table-answers.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+
+function evalCase(id: string): EvalCase {
+  const found = loadEvalCases().find((c) => c.id === id);
+  if (found === undefined) throw new Error(`Missing eval case ${id}`);
+  return found;
+}
+
+function grade(id: string, answer: string) {
+  const c = evalCase(id);
+  return evaluateLayer1(
+    c,
+    [
+      {
+        name: c.expectedTool,
+        arguments: c.expectedInput,
+        isError: false,
+        textContent: "{}",
+        structuredContent: {},
+      },
+    ],
+    answer,
+  );
+}
+
+function answer(id: string): string {
+  const found = tableAnswers[id];
+  if (found === undefined) throw new Error(`Missing table answer ${id}`);
+  return found;
+}
+
+const SOC_06_TABLE = [
+  "| Item | Employee | Employer |",
+  "|---|---|---|",
+  "| SOCSO | RM 14.75 | RM 51.65 |",
+  "| SKBBK | RM 0.00 | RM 0.00 |",
+].join("\n");
+
+describe("party attribution in Markdown tables", () => {
+  it("accepts the live table answers, where each figure sits under its party's column", () => {
+    for (const id of ["SOC-06", "NP-02", "NP-03", "NP-04"]) {
+      expect(grade(id, answer(id)).hasValidProse, id).toBe(true);
+    }
+  });
+
+  it("fails a table whose Employee and Employer columns are swapped", () => {
+    const swapped = SOC_06_TABLE.replace(
+      "| Item | Employee | Employer |",
+      "| Item | Employer | Employee |",
+    );
+    expect(grade("SOC-06", SOC_06_TABLE).hasValidProse).toBe(true);
+    const result = grade("SOC-06", swapped);
+    expect(result.hasValidProse).toBe(false);
+    expect(result.failureReasons.join(" ")).toContain("51.65 (employer)");
+  });
+
+  it("fails the live NP-02 table once its EPF shares are swapped", () => {
+    const swapped = answer("NP-02").replace(
+      "| EPF (KWSP) | RM 550.00 | RM 650.00 |",
+      "| EPF (KWSP) | RM 650.00 | RM 550.00 |",
+    );
+    expect(swapped).not.toBe(answer("NP-02"));
+    expect(grade("NP-02", swapped).hasValidProse).toBe(false);
+  });
+
+  it("reads header cells with formatting and units, and nil cells as zero", () => {
+    const table = [
+      "| Scheme | **Employee (RM)** | Employer share |",
+      "| :-- | --: | --: |",
+      "| SOCSO | 14.75 | 51.65 |",
+      "| EIS | 5.90 | 5.90 |",
+      "| SKBBK | nil | - |",
+    ].join("\n");
+    expect(grade("SOC-06", table).hasValidProse).toBe(true);
+  });
+
+  it("reads a row label cell as prose, so a party named in it still counts", () => {
+    const table = [
+      "| Item | Employee | Notes |",
+      "|---|---|---|",
+      "| SOCSO | RM 14.75 | employer pays RM 51.65 |",
+      "| SKBBK | RM 0.00 | nothing more |",
+    ].join("\n");
+    expect(grade("SOC-06", table).hasValidProse).toBe(true);
+  });
+
+  it("stops using a table's columns once the table ends", () => {
+    const table = [
+      "| Item | Employee | Employer |",
+      "|---|---|---|",
+      "| SKBBK | RM 0.00 | RM 0.00 |",
+      "",
+      "| SOCSO | RM 14.75 | RM 51.65 |",
+    ].join("\n");
+    expect(grade("SOC-06", table).hasValidProse).toBe(false);
+  });
+
+  it("keeps reading tables with parties as rows through the prose rules", () => {
+    const table = [
+      "| Party | SOCSO | SKBBK |",
+      "|---|---|---|",
+      "| Employee | RM 14.75 | RM 0.00 |",
+      "| Employer | RM 51.65 | - |",
+    ].join("\n");
+    expect(grade("SOC-06", table).hasValidProse).toBe(true);
+  });
+});
