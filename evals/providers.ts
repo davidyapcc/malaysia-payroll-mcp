@@ -7,7 +7,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/messages/messages.mjs";
 import * as z from "zod";
 
-export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5";
+export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 export const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 export const DEFAULT_OLLAMA_MODEL = "qwen3:8b";
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -15,6 +15,47 @@ export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
 
 export const PROVIDER_NAMES = ["anthropic", "openai", "ollama"] as const;
 export type ProviderName = (typeof PROVIDER_NAMES)[number];
+
+export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
+/**
+ * Claude 5-family models think before answering (adaptive thinking, on by default), and that
+ * thinking counts against max_tokens. Low effort keeps the thinking short, like the non-reasoning
+ * OpenAI models the gate was tuned on.
+ */
+export const DEFAULT_ANTHROPIC_EFFORT: AnthropicEffort = "low";
+/**
+ * Extra max_tokens room the Anthropic adapter adds for thinking, so the runner's caps still bound
+ * the visible answer. Only tokens actually generated are billed.
+ */
+export const ANTHROPIC_THINKING_HEADROOM_TOKENS = 4096;
+
+/** An HTTP error from a provider, with its status so callers can tell an outage from a bug. */
+export class ProviderHttpError extends Error {
+  readonly status: number;
+
+  constructor(providerLabel: string, status: number, body: string) {
+    super(`${providerLabel} API error (${status}): ${body}`);
+    this.name = "ProviderHttpError";
+    this.status = status;
+  }
+}
+
+/** The HTTP status on a provider error (ours or the Anthropic SDK's), if it has one. */
+export function httpStatusOf(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("status" in error)) return undefined;
+  const { status } = error;
+  return typeof status === "number" ? status : undefined;
+}
+
+/**
+ * Statuses that mean the provider can't serve this run (bad or missing credentials, spend limit or
+ * rate limit, outage), as opposed to a request the eval itself got wrong.
+ */
+export function isUnavailableStatus(status: number | undefined): boolean {
+  if (status === undefined) return false;
+  return status === 401 || status === 403 || status === 429 || status >= 500;
+}
 
 export interface MessagesCreateParams {
   readonly model: string;
@@ -157,9 +198,7 @@ function createChatCompletionsClient(config: {
         });
 
         if (!response.ok) {
-          throw new Error(
-            `${config.providerLabel} API error (${response.status}): ${await response.text()}`,
-          );
+          throw new ProviderHttpError(config.providerLabel, response.status, await response.text());
         }
         return parseOpenAiResponse(
           await response.json(),
@@ -171,7 +210,16 @@ function createChatCompletionsClient(config: {
   };
 }
 
-export function createAnthropicClient(apiKey: string, customFetch?: typeof fetch): LlmClient {
+export interface AnthropicClientOptions {
+  /** Sent as output_config.effort; undefined sends none (for models without effort). */
+  readonly effort?: AnthropicEffort | undefined;
+}
+
+export function createAnthropicClient(
+  apiKey: string,
+  customFetch?: typeof fetch,
+  options: AnthropicClientOptions = { effort: DEFAULT_ANTHROPIC_EFFORT },
+): LlmClient {
   const anthropic = new Anthropic({
     apiKey,
     ...(customFetch !== undefined ? { fetch: customFetch } : {}),
@@ -179,12 +227,17 @@ export function createAnthropicClient(apiKey: string, customFetch?: typeof fetch
   return {
     messages: {
       async create(params: MessagesCreateParams): Promise<MessagesResponseLike> {
+        // No temperature: Claude 5-family models reject non-default sampling parameters.
         const response = await anthropic.messages.create({
           model: params.model,
-          max_tokens: params.max_tokens,
+          max_tokens:
+            options.effort === undefined
+              ? params.max_tokens
+              : params.max_tokens + ANTHROPIC_THINKING_HEADROOM_TOKENS,
           system: params.system,
-          tools: params.tools as Tool[],
+          ...(params.tools !== undefined ? { tools: params.tools as Tool[] } : {}),
           messages: params.messages,
+          ...(options.effort !== undefined ? { output_config: { effort: options.effort } } : {}),
         });
         return {
           stop_reason: response.stop_reason,
@@ -193,6 +246,22 @@ export function createAnthropicClient(apiKey: string, customFetch?: typeof fetch
       },
     },
   };
+}
+
+/**
+ * EVAL_ANTHROPIC_EFFORT: one of the effort levels, "off" to send none (models without effort,
+ * such as claude-haiku-4-5), or unset for the default.
+ */
+export function parseAnthropicEffort(raw: string | undefined): AnthropicEffort | undefined {
+  const value = raw?.trim().toLowerCase();
+  if (value === undefined || value === "") return DEFAULT_ANTHROPIC_EFFORT;
+  if (value === "off") return undefined;
+  if (!(ANTHROPIC_EFFORTS as readonly string[]).includes(value)) {
+    throw new Error(
+      `Invalid EVAL_ANTHROPIC_EFFORT "${raw}": expected ${ANTHROPIC_EFFORTS.map((e) => `"${e}"`).join(", ")} or "off".`,
+    );
+  }
+  return value as AnthropicEffort;
 }
 
 function toOpenAiMessages(
@@ -288,7 +357,10 @@ export interface ResolvedProvider {
   readonly judgeModel: string;
 }
 
-function parseProviderName(raw: string | undefined, envName: string): ProviderName | undefined {
+export function parseProviderName(
+  raw: string | undefined,
+  envName: string,
+): ProviderName | undefined {
   const value = raw?.trim().toLowerCase();
   if (value === undefined || value === "") return undefined;
   if (!(PROVIDER_NAMES as readonly string[]).includes(value)) {
@@ -342,7 +414,9 @@ function createClient(
     if (anthropicKey === "") {
       throw new Error('Provider "anthropic" is selected, but ANTHROPIC_API_KEY is not set.');
     }
-    return createAnthropicClient(anthropicKey, fetchFn);
+    return createAnthropicClient(anthropicKey, fetchFn, {
+      effort: parseAnthropicEffort(env.EVAL_ANTHROPIC_EFFORT),
+    });
   }
   const endpoint = resolveChatCompletionsEndpoint("openai", env);
   return createOpenAiClient(endpoint.apiKey as string, fetchFn, endpoint.baseUrl);

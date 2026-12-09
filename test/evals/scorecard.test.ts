@@ -179,6 +179,15 @@ describe("seeded controls in the gate", () => {
 });
 
 describe("renderScorecardMarkdown", () => {
+  it("shows a run note, such as a provider fallback, and leaves it out otherwise", () => {
+    const withNote = scorecardFor(standardCases(STANDARD_TOTAL), { note: "Ran on the fallback." });
+    expect(withNote.note).toBe("Ran on the fallback.");
+    expect(renderScorecardMarkdown(withNote)).toContain("- **Note**: Ran on the fallback.");
+    const plain = scorecardFor(standardCases(STANDARD_TOTAL));
+    expect(plain).not.toHaveProperty("note");
+    expect(renderScorecardMarkdown(plain)).not.toContain("**Note**");
+  });
+
   it("states that the must-pass result caused a failure, and lists the failed refusal ID", () => {
     const md = renderScorecardMarkdown(
       scorecardFor([...standardCases(STANDARD_TOTAL), FAILING_MUST_PASS]),

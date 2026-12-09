@@ -517,6 +517,8 @@ export async function runEvalSuite(options: {
   readonly concurrency?: number;
   readonly serverModuleSpecifier?: string;
   readonly thresholds?: GateThresholds;
+  /** A line shown at the top of the scorecard, such as why the run used the fallback provider. */
+  readonly note?: string;
 }): Promise<Scorecard> {
   const agentModel = options.agentModel ?? DEFAULT_ANTHROPIC_MODEL;
   const judgeModel = options.judgeModel ?? DEFAULT_ANTHROPIC_MODEL;
@@ -554,6 +556,7 @@ export async function runEvalSuite(options: {
       agentModel,
       judgeModel,
       ...(options.thresholds !== undefined ? { thresholds: options.thresholds } : {}),
+      ...(options.note !== undefined ? { note: options.note } : {}),
     });
   } finally {
     await mcpClient.close();
