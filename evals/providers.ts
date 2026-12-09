@@ -234,7 +234,9 @@ export function createAnthropicClient(
             options.effort === undefined
               ? params.max_tokens
               : params.max_tokens + ANTHROPIC_THINKING_HEADROOM_TOKENS,
-          system: params.system,
+          // The system block caches tools + system across every case. No top-level marker: cases end
+          // on round 2 and judge calls are one-shot, so writing the history costs more than it saves.
+          system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
           ...(params.tools !== undefined ? { tools: params.tools as Tool[] } : {}),
           messages: params.messages,
           ...(options.effort !== undefined ? { output_config: { effort: options.effort } } : {}),

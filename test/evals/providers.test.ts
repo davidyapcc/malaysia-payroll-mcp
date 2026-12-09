@@ -323,6 +323,30 @@ describe("Providers and concurrency validation", () => {
     expect(result.content).toEqual([{ type: "text", text: "Anthropic response" }]);
   });
 
+  it("marks only the system prompt for prompt caching", async () => {
+    const { fetchFn, calls } = captureFetch({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "text", text: "ok" }],
+      model: "claude-haiku-5-5",
+      stop_reason: "end_turn",
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+    const client = createAnthropicClient("sk-ant-test", fetchFn);
+    await client.messages.create({
+      model: "claude-haiku-5-5",
+      max_tokens: 10,
+      temperature: 0,
+      system: "sys",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(calls[0]?.body.cache_control).toBeUndefined();
+    expect(calls[0]?.body.system).toEqual([
+      { type: "text", text: "sys", cache_control: { type: "ephemeral" } },
+    ]);
+  });
+
   it("resolves a free local Ollama provider without any API key", async () => {
     const { fetchFn, calls } = captureFetch(TEXT_REPLY);
     const provider = resolveProvider({ EVAL_PROVIDER: "Ollama" }, fetchFn);
