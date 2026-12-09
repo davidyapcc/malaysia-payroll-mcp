@@ -15,7 +15,7 @@ Local open-weight models on Ollama compared with OpenAI models on the 35-case ag
 
 ## Results with `gpt-4o` as judge
 
-One run per row. "Layer 1" is the share of deterministic checks passed (tool choice, arguments, refusals). "Rubric" is the judge's mean score out of 5 over 35 cases.
+One run per row. "Layer 1" is the share of the 34 standard cases that pass every deterministic check (tool choice, arguments, refusals); the 35th case is the must-pass case, counted in its own column. The gate's Layer 1 bar is 32 of the 34 plus the must-pass case. "Rubric" is the judge's mean score out of 5 over 35 cases.
 
 | Agent | Agent impl | Layer 1 pass | Must-pass fails | Rubric /5 | Hallucinated citations | Controls caught | Case median / p95 (s) | Minutes per run | File |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -50,4 +50,4 @@ Layer 1 doesn't involve the judge, so the local-judge runs measure it too. It wa
 
 ## Cost
 
-About USD 2.45 of OpenAI usage (estimated), all from the `gpt-4o` judge and the `gpt-4o-mini` agent. The local-judge runs cost nothing but took about 2 to 4 hours of wall time per run on the M3.
+About USD 2.45 of OpenAI usage (estimated), all from the `gpt-4o` judge and the `gpt-4o-mini` agent. The local-judge runs cost nothing but took about 1.7 to 2.5 hours of wall time per run on the M3.

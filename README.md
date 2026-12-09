@@ -4,7 +4,7 @@
 
 An MCP server that works out Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS and MTD/PCB) for one employee's monthly salary, and cites the official rate table or rule behind every number.
 
-**Status: 0.3.0.** EPF, SOCSO, SKBBK, EIS, MTD, net pay and the 35-case two-layer agent eval are in. Each release is published to [npm](https://www.npmjs.com/package/malaysia-payroll-mcp) with build provenance and listed on the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.davidyapcc/malaysia-payroll-mcp`. Changes are in the [changelog](CHANGELOG.md).
+**Status: released.** EPF, SOCSO, SKBBK, EIS, MTD, net pay and the 35-case two-layer agent eval are in. Each release is published to [npm](https://www.npmjs.com/package/malaysia-payroll-mcp) (with build provenance since 0.3.0) and listed on the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.davidyapcc/malaysia-payroll-mcp`. Changes are in the [changelog](CHANGELOG.md).
 
 ## Tools
 
@@ -46,7 +46,7 @@ claude mcp add malaysia-payroll -- npx -y malaysia-payroll-mcp
 }
 ```
 
-Each version carries an npm [provenance attestation](https://docs.npmjs.com/generating-provenance-statements) (SLSA v1), shown on its npm page: it was built and published by this repository's `publish.yml` workflow, not from someone's machine.
+From 0.3.0 on, each version carries an npm [provenance attestation](https://docs.npmjs.com/generating-provenance-statements) (SLSA v1), shown on its npm page: it was built and published by this repository's `publish.yml` workflow, not from someone's machine. 0.2.0 was published by hand and has none.
 
 **From source**, for development: clone the repository, run `pnpm install && pnpm build`, and point your client at `node /absolute/path/to/malaysia-payroll-mcp/dist/entry/stdio.js`.
 
@@ -100,6 +100,8 @@ A [model comparison from 2026-11-21](docs/benchmarks/2026-11-21/README.md), with
 | Qwen3-14B (local, Ollama) | 26.47% | 4.37 | 6/6 |
 | Qwen3-8B (local, Ollama) | 14.71% | 3.92 | 6/6 |
 | Llama-3.1-8B (local, Ollama) | 0% | 3.96 | 6/6 |
+
+"Layer 1 pass" is the share of the 34 standard cases that pass every deterministic check. The CI gate's Layer 1 bar is 32 of those 34 plus the one must-pass case, and none of these agents passed the gate.
 
 Swapping the judge for a local Qwen3-14B caught 0 of the 6 seeded bad answers, while its scores looked better than `gpt-4o`'s. That's why the judge is checked on every run.
 
