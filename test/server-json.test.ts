@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import serverJson from "../server.json" with { type: "json" };
@@ -9,6 +10,7 @@ describe("server.json (MCP Registry metadata)", () => {
   it("matches package.json so a release lists the version it publishes", () => {
     expect(serverJson.name).toBe(pkg.mcpName);
     expect(serverJson.version).toBe(pkg.version);
+    expect(serverJson.websiteUrl).toBe(pkg.homepage);
     expect(serverJson.repository.url).toBe(pkg.homepage.replace(/#readme$/, ""));
     expect(serverJson.packages).toEqual([
       {
@@ -18,6 +20,16 @@ describe("server.json (MCP Registry metadata)", () => {
         transport: { type: "stdio" },
       },
     ]);
+  });
+
+  it("points each icon at a file committed in this repo", () => {
+    const rawPrefix = `${serverJson.repository.url.replace("github.com", "raw.githubusercontent.com")}/main/`;
+    for (const icon of serverJson.icons) {
+      expect(icon.src.startsWith(rawPrefix)).toBe(true);
+      expect(existsSync(new URL(`../${icon.src.slice(rawPrefix.length)}`, import.meta.url))).toBe(
+        true,
+      );
+    }
   });
 
   it("keeps the description within the registry's limit", () => {
