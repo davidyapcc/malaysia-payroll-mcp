@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Checks the Worker's wiring (src/entry/worker.ts, which the unit tests can't load).
+#   scripts/smoke-worker.sh          starts `wrangler dev`, checks it, and stops it
+#   scripts/smoke-worker.sh <URL>    checks a Worker that is already running, such as the deployed one
+set -euo pipefail
+
+status_of() {
+  curl --silent --output /dev/null --write-out '%{http_code}' "$@"
+}
+
+check() {
+  local url="$1"
+  curl --fail --silent --show-error "$url/health"
+  # /mcp must refuse a request without a token, pointing at the OAuth metadata.
+  test "$(status_of -X POST "$url/mcp" -H 'content-type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = 401
+  curl --fail --silent --show-error "$url/.well-known/oauth-protected-resource/mcp"
+}
+
+if [ $# -ge 1 ]; then
+  check "$1"
+  exit 0
+fi
+
+port=8799
+url="http://localhost:$port"
+log="$(mktemp)"
+WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler dev --port "$port" >"$log" 2>&1 &
+wrangler_pid=$!
+trap 'status=$?; kill "$wrangler_pid" 2>/dev/null || true; [ "$status" -eq 0 ] || cat "$log"' EXIT
+
+for _ in $(seq 1 30); do
+  if curl --fail --silent "$url/health" >/dev/null; then break; fi
+  sleep 1
+done
+check "$url"
+
+# Local only, because each registration writes to KV: the sign-in limit is 5 a minute per IP
+# (wrangler.jsonc), so the sixth registration must be refused.
+for _ in 1 2 3 4 5 6; do
+  status="$(status_of -X POST "$url/oauth/register" -H 'content-type: application/json' \
+    -d '{"redirect_uris":["http://localhost:9999/callback"],"client_name":"smoke"}')"
+done
+test "$status" = 429
+echo
+echo "Worker smoke test passed."

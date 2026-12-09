@@ -34,11 +34,11 @@ jobs:
             echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping the deploy."
             echo "present=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.secrets.outputs.present == 'true'
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.secrets.outputs.present == 'true'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.secrets.outputs.present == 'true'
         with:
           node-version: 24
@@ -47,6 +47,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.secrets.outputs.present == 'true'
         run: pnpm check
+      # The same checks as after the deploy, against `wrangler dev`, so a wiring mistake stops here.
+      - name: Smoke-test the Worker locally
+        if: steps.secrets.outputs.present == 'true'
+        run: pnpm smoke:worker
       # GitHub doesn't allow Actions secret names starting with GITHUB_, so the sign-in app's
       # credentials are stored as OAUTH_GITHUB_* and uploaded as the Worker's GITHUB_* secrets.
       - name: Deploy
@@ -76,9 +80,4 @@ jobs:
             echo "::notice::Set the WORKER_URL repository variable to smoke-test the deployed Worker."
             exit 0
           fi
-          curl --fail --silent --show-error "$WORKER_URL/health"
-          # /mcp must refuse a request without a token, pointing at the OAuth metadata.
-          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$WORKER_URL/mcp" \
-            -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
-          test "$status" = 401
-          curl --fail --silent --show-error "$WORKER_URL/.well-known/oauth-protected-resource/mcp"
+          scripts/smoke-worker.sh "$WORKER_URL"

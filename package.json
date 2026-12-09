@@ -51,6 +51,7 @@
     "check": "pnpm gen:tables:check && pnpm lint && pnpm typecheck && pnpm test",
     "dev:worker": "wrangler dev",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "smoke:worker": "scripts/smoke-worker.sh",
     "deploy:worker": "wrangler deploy",
     "prepublishOnly": "pnpm build"
   },
