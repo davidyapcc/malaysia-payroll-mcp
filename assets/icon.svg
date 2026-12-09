@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Malaysia Payroll</title>
+  <rect width="256" height="256" rx="56" fill="#0B1F66"/>
+  <rect x="52" y="36" width="124" height="164" rx="14" fill="#FFFFFF"/>
+  <g fill="#C3CBE6">
+    <rect x="72" y="62" width="84" height="12" rx="6"/>
+    <rect x="72" y="88" width="64" height="10" rx="5"/>
+    <rect x="72" y="110" width="74" height="10" rx="5"/>
+    <rect x="72" y="132" width="48" height="10" rx="5"/>
+  </g>
+  <circle cx="176" cy="180" r="50" fill="#FFC72C" stroke="#0B1F66" stroke-width="8"/>
+  <text x="176" y="195" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="42" fill="#0B1F66">RM</text>
+</svg>
