@@ -234,7 +234,10 @@ export function createAnthropicClient(
             options.effort === undefined
               ? params.max_tokens
               : params.max_tokens + ANTHROPIC_THINKING_HEADROOM_TOKENS,
-          system: params.system,
+          // Two cache breakpoints: the system block caches tools + system across every case, and the
+          // top-level marker caches the growing history between rounds of one case.
+          cache_control: { type: "ephemeral" },
+          system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
           ...(params.tools !== undefined ? { tools: params.tools as Tool[] } : {}),
           messages: params.messages,
           ...(options.effort !== undefined ? { output_config: { effort: options.effort } } : {}),
