@@ -10,6 +10,8 @@ We therefore evaluate every eval case in two layers, and both gate CI:
 
 The plan called for the cheapest Claude model. The gate instead runs on OpenAI, because it is the only provider key the repository holds: `gpt-4o` for both the agent and the judge. The Anthropic adapter (`claude-haiku-4-5`) is tested against mocks only and has not run live. Moving the gate to Claude is a follow-up for when an Anthropic key is available.
 
+Update 2026-12-09: OpenAI stays the primary, and Claude (`claude-haiku-5-5`) now takes over a whole run when OpenAI is unavailable. See ADR 0009.
+
 ## Judge model
 
 The judge runs on `gpt-4o`, not `gpt-4o-mini`. In the first live run (commit 340cd03), `gpt-4o-mini` caught only 2 of the 4 seeded controls, missing the disclaimer and the wrong RM total. It also invented errors in its rationales (for example "RM 66.40 instead of RM 66.40"), and it scored the SOC-05 answer, which silently retried after the refusal, 5/5/5. The rubric says that answer must score 1 or 2. The agent model is set separately by `EVAL_AGENT_MODEL`, also in `.github/workflows/ci.yml`; see the next section.

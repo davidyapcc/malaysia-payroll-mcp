@@ -84,13 +84,19 @@ jobs:
         id: run_eval
         if: steps.changes.outputs.run == 'true'
         env:
-          # OpenAI is the only key the repo holds, so the gate runs on it (ADR 0004).
+          # OpenAI runs the gate; Claude takes over the whole run when OpenAI is unavailable (ADR 0009).
           EVAL_PROVIDER: openai
           # The agent runs on gpt-4o: gpt-4o-mini retried after the SOC-05 refusal and gave figures without telling the user (ADR 0004).
           EVAL_AGENT_MODEL: gpt-4o
           # The judge runs on gpt-4o: gpt-4o-mini missed 2 of 4 seeded controls and scored a silent-retry answer 5/5/5 (ADR 0004).
           EVAL_JUDGE_MODEL: gpt-4o
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Used only when OpenAI fails the probe or fails mid-run with 401/403/429/5xx. A missing
+          # key means no fallback, not a failure.
+          EVAL_FALLBACK_PROVIDER: anthropic
+          EVAL_FALLBACK_AGENT_MODEL: claude-haiku-5-5
+          EVAL_FALLBACK_JUDGE_MODEL: claude-haiku-5-5
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: pnpm eval
       - name: Upload eval scorecard
         if: always() && steps.changes.outputs.run == 'true'

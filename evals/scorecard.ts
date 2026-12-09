@@ -68,6 +68,8 @@ export interface Scorecard {
   readonly generatedAt: string;
   readonly agentModel: string;
   readonly judgeModel: string;
+  /** Present when something about the run needs saying, such as a provider fallback. */
+  readonly note?: string;
   readonly totalCases: number;
   readonly isGatePassed: boolean;
   readonly gateFailures: readonly string[];
@@ -89,6 +91,7 @@ interface ScorecardInput {
   readonly judgeModel: string;
   readonly thresholds?: GateThresholds;
   readonly generatedAt?: string;
+  readonly note?: string;
 }
 
 function round2(value: number): number {
@@ -245,6 +248,7 @@ export function buildScorecard(params: ScorecardInput): Scorecard {
     generatedAt: params.generatedAt ?? new Date().toISOString(),
     agentModel: params.agentModel,
     judgeModel: params.judgeModel,
+    ...(params.note !== undefined ? { note: params.note } : {}),
     totalCases: params.cases.length,
     isGatePassed: gateFailures.length === 0,
     gateFailures,
@@ -373,6 +377,7 @@ export function renderScorecardMarkdown(scorecard: Scorecard): string {
     `- **Generated at**: \`${scorecard.generatedAt}\``,
     `- **Agent model**: \`${scorecard.agentModel}\``,
     `- **Judge model**: \`${scorecard.judgeModel}\``,
+    ...(scorecard.note !== undefined ? [`- **Note**: ${scorecard.note}`] : []),
     `- **Total cases**: ${scorecard.totalCases} (${l1.total} standard, ${scorecard.mustPassSummary.total} must-pass refusal)`,
     `- **CI Gate**: **${status}** (thresholds: Layer 1 >= ${l1.minPassed}/${l1.total} standard cases, every must-pass refusal case passes, Layer 2 mean >= ${scorecard.thresholds.minMeanRubricScore.toFixed(GATE_MEAN_DECIMALS)}/${maxScore}, hallucinated citations <= ${scorecard.thresholds.maxHallucinatedCitations}, judge errors = ${MAX_JUDGE_ERRORS}, agent errors = ${MAX_AGENT_ERRORS}, every seeded control caught)`,
     "",

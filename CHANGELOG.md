@@ -2,6 +2,11 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+- Agent eval: a run-level provider fallback (`EVAL_FALLBACK_PROVIDER`). CI falls back from OpenAI to Claude when OpenAI is unavailable, for the whole run (ADR 0009).
+- Agent eval: the default Anthropic model is now `claude-haiku-5-5`, sent with `low` effort and thinking headroom (`EVAL_ANTHROPIC_EFFORT`).
+
 ## 0.3.0 (2026-11-22)
 
 No tool results changed: every number the server returns is the same as in 0.2.0.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTHROPIC_THINKING_HEADROOM_TOKENS,
   createAnthropicClient,
   createOllamaClient,
   createOpenAiClient,
@@ -7,6 +8,10 @@ import {
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_OLLAMA_MODEL,
   DEFAULT_OPENAI_MODEL,
+  httpStatusOf,
+  isUnavailableStatus,
+  ProviderHttpError,
+  parseAnthropicEffort,
   resolveProvider,
   stripReasoning,
 } from "../../evals/providers.js";
@@ -299,7 +304,7 @@ describe("Providers and concurrency validation", () => {
           type: "message",
           role: "assistant",
           content: [{ type: "text", text: "Anthropic response" }],
-          model: "claude-haiku-4-5",
+          model: "claude-haiku-5-5",
           stop_reason: "end_turn",
           usage: { input_tokens: 10, output_tokens: 5 },
         }),
@@ -308,7 +313,7 @@ describe("Providers and concurrency validation", () => {
     const client = createAnthropicClient("sk-ant-test", mockFetch);
     expect(client.messages).toBeDefined();
     const result = await client.messages.create({
-      model: "claude-haiku-4-5",
+      model: "claude-haiku-5-5",
       max_tokens: 10,
       temperature: 0,
       system: "sys",
@@ -412,5 +417,122 @@ describe("Providers and concurrency validation", () => {
     await expect(client.messages.create(BASIC_PARAMS)).rejects.toThrow(
       "Ollama API error (404): model not found",
     );
+  });
+});
+
+/** Anthropic-shaped fetch that records each request body. */
+function captureAnthropicFetch(): {
+  readonly fetchFn: typeof fetch;
+  readonly bodies: Record<string, unknown>[];
+} {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchFn: typeof fetch = async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(
+      JSON.stringify({
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        content: [{ type: "text", text: "ok" }],
+        model: "claude-haiku-5-5",
+        stop_reason: "end_turn",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+  return { fetchFn, bodies };
+}
+
+describe("Anthropic thinking and effort", () => {
+  it("sends low effort, thinking headroom and no temperature by default", async () => {
+    const { fetchFn, bodies } = captureAnthropicFetch();
+    await createAnthropicClient("sk-ant", fetchFn).messages.create(BASIC_PARAMS);
+    expect(bodies[0]).toMatchObject({
+      max_tokens: BASIC_PARAMS.max_tokens + ANTHROPIC_THINKING_HEADROOM_TOKENS,
+      output_config: { effort: "low" },
+    });
+    expect(bodies[0]).not.toHaveProperty("temperature");
+    expect(bodies[0]).not.toHaveProperty("tools");
+  });
+
+  it("passes tools through when the agent sends them", async () => {
+    const { fetchFn, bodies } = captureAnthropicFetch();
+    const tool = { name: "t", description: "d", input_schema: { type: "object" as const } };
+    await createAnthropicClient("sk-ant", fetchFn).messages.create({
+      ...BASIC_PARAMS,
+      tools: [tool],
+    });
+    expect(bodies[0]?.tools).toEqual([tool]);
+  });
+
+  it("sends neither effort nor headroom when effort is off", async () => {
+    const { fetchFn, bodies } = captureAnthropicFetch();
+    await createAnthropicClient("sk-ant", fetchFn, { effort: undefined }).messages.create(
+      BASIC_PARAMS,
+    );
+    expect(bodies[0]?.max_tokens).toBe(BASIC_PARAMS.max_tokens);
+    expect(bodies[0]).not.toHaveProperty("output_config");
+  });
+
+  it("takes the effort from EVAL_ANTHROPIC_EFFORT", async () => {
+    const { fetchFn, bodies } = captureAnthropicFetch();
+    const provider = resolveProvider(
+      { ANTHROPIC_API_KEY: "sk-ant", EVAL_ANTHROPIC_EFFORT: "High" },
+      fetchFn,
+    );
+    await provider.client.messages.create(BASIC_PARAMS);
+    expect(bodies[0]?.output_config).toEqual({ effort: "high" });
+  });
+
+  it("parses EVAL_ANTHROPIC_EFFORT", () => {
+    expect(parseAnthropicEffort(undefined)).toBe("low");
+    expect(parseAnthropicEffort(" ")).toBe("low");
+    expect(parseAnthropicEffort("off")).toBeUndefined();
+    expect(parseAnthropicEffort("max")).toBe("max");
+    expect(() => parseAnthropicEffort("extreme")).toThrow(
+      'Invalid EVAL_ANTHROPIC_EFFORT "extreme": expected "low", "medium", "high", "xhigh", "max" or "off".',
+    );
+  });
+});
+
+describe("provider availability errors", () => {
+  it("throws ProviderHttpError with the status from the OpenAI adapter", async () => {
+    const fetchFn: typeof fetch = async () => new Response("quota", { status: 429 });
+    const error = await createOpenAiClient("sk", fetchFn)
+      .messages.create(BASIC_PARAMS)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProviderHttpError);
+    expect(httpStatusOf(error)).toBe(429);
+    expect((error as Error).message).toBe("OpenAI API error (429): quota");
+  });
+
+  it("reads the status from the Anthropic SDK's errors", async () => {
+    const fetchFn: typeof fetch = async () =>
+      new Response(JSON.stringify({ type: "error", error: { type: "authentication_error" } }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    const error = await createAnthropicClient("sk-ant", fetchFn)
+      .messages.create(BASIC_PARAMS)
+      .catch((e: unknown) => e);
+    expect(httpStatusOf(error)).toBe(401);
+  });
+
+  it("finds no status on values without a numeric one", () => {
+    expect(httpStatusOf(undefined)).toBeUndefined();
+    expect(httpStatusOf(null)).toBeUndefined();
+    expect(httpStatusOf("429")).toBeUndefined();
+    expect(httpStatusOf(new Error("x"))).toBeUndefined();
+    expect(httpStatusOf({ status: "429" })).toBeUndefined();
+  });
+
+  it("treats auth, spend or rate limits and outages as unavailable", () => {
+    for (const status of [401, 403, 429, 500, 503, 529]) {
+      expect(isUnavailableStatus(status)).toBe(true);
+    }
+    for (const status of [undefined, 400, 404, 413, 422]) {
+      expect(isUnavailableStatus(status)).toBe(false);
+    }
   });
 });
