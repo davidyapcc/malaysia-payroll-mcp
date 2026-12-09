@@ -2,9 +2,9 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
-## Unreleased
+## 0.3.1 (2026-12-09)
 
-No tool results changed.
+No tool results changed: every number the server returns is the same as in 0.3.0. The npm package changes only in the `skbbkStatus` field description (below); the rest of this release is the hosted endpoint, CI and docs.
 
 ### Added
 
