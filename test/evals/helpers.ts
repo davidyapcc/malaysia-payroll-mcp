@@ -1,7 +1,7 @@
 // Shared fakes for the eval tests. No test in this folder calls a paid API.
+import type { AmountParty } from "../../evals/attribution.ts";
 import type { ControlEvaluation, SeededControl } from "../../evals/controls.ts";
 import {
-  type AmountParty,
   type CaseEvaluation,
   type EvalCase,
   headlineAmounts,
@@ -70,7 +70,7 @@ export function catchingJudgeReply(controls: readonly SeededControl[]): (caseId:
 }
 
 function textResponse(text: string): MessagesResponseLike {
-  return { stop_reason: "end_turn", content: [{ type: "text", text }] };
+  return { content: [{ type: "text", text }] };
 }
 
 function labelFor(party: AmountParty | null): string {
@@ -112,7 +112,6 @@ export function createFakeLlm(params: {
         if (evalCase === undefined) throw new Error(`Unknown prompt: ${String(prompt)}`);
         if (request.messages.length === 1) {
           return {
-            stop_reason: "tool_use",
             content: [
               { type: "text", text: "Checking the tool." },
               {

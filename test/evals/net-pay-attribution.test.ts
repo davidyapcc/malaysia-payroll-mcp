@@ -42,8 +42,8 @@ describe("net pay party attribution", () => {
     expect(headlineAmounts(netPayCase("NP-02"))).toContainEqual({ amount: 746.55, party: null });
     expect(headlineAmounts(netPayCase("NP-02"))).toContainEqual({ amount: 5746.55, party: null });
     expect(headlineAmounts(netPayCase("NP-03"))).toContainEqual({ amount: 5261.9, party: null });
-    expect(headlineAmounts(netPayCase("NP-04"))).toContainEqual({ amount: 5161.9, party: null });
-    expect(headlineAmounts(netPayCase("NP-05"))).toContainEqual({ amount: 5161.9, party: null });
+    expect(headlineAmounts(netPayCase("NP-04"))).toContainEqual({ amount: 5186.65, party: null });
+    expect(headlineAmounts(netPayCase("NP-05"))).toContainEqual({ amount: 5186.65, party: null });
   });
 
   it("accepts the live answers for NP-01 to NP-05, which name each party under headings", () => {
@@ -98,18 +98,18 @@ describe("net pay party attribution", () => {
     const answer = [
       "### Deductions:",
       "- **EPF:** RM 100.00",
-      "- **SOCSO:** RM 0.00 (employee pays nothing, employer pays)",
+      "- **SOCSO:** RM 24.75",
       "- **SKBBK:** RM 37.15",
       "- **EIS:** RM 0.00",
       "- **MTD:** RM 124.00",
-      "**Total Deductions:** RM 261.15",
-      "**Net Pay:** RM 4,738.85",
+      "**Total Deductions:** RM 285.90",
+      "**Net Pay:** RM 4,714.10",
       "### Employer Contributions:",
       "- **EPF:** RM 100.00",
-      "- **SOCSO:** RM 61.90",
+      "- **SOCSO:** RM 86.65",
       "- **EIS:** RM 0.00",
-      "**Total Employer Contributions:** RM 161.90",
-      "**Total Cost:** RM 5,161.90",
+      "**Total Employer Contributions:** RM 186.65",
+      "**Total Cost:** RM 5,186.65",
     ].join("\n");
     expect(prose("NP-04", answer).missingAmounts).toEqual([]);
   });
@@ -120,7 +120,7 @@ describe("net pay party attribution", () => {
   });
 
   it("does not carry a party from a line with a figure onto the next line", () => {
-    const answer = ["- **SOCSO:** RM 61.90 (employer pays)", "- **EPF:** RM 100.00"].join("\n");
+    const answer = ["- **SOCSO:** RM 86.65 (employer pays)", "- **EPF:** RM 100.00"].join("\n");
     expect(prose("NP-04", answer).missingAmounts).toContain(100);
   });
 

@@ -75,7 +75,6 @@ export interface ContentBlockLike {
 }
 
 export interface MessagesResponseLike {
-  readonly stop_reason: string | null;
   readonly content: readonly ContentBlockLike[];
 }
 
@@ -97,7 +96,6 @@ const openAiResponseSchema = z.object({
   choices: z
     .array(
       z.object({
-        finish_reason: z.string().nullable().optional(),
         message: z
           .object({
             content: z.string().nullable().optional(),
@@ -241,10 +239,7 @@ export function createAnthropicClient(
           messages: params.messages,
           ...(options.effort !== undefined ? { output_config: { effort: options.effort } } : {}),
         });
-        return {
-          stop_reason: response.stop_reason,
-          content: response.content as ContentBlockLike[],
-        };
+        return { content: response.content as ContentBlockLike[] };
       },
     },
   };
@@ -324,8 +319,7 @@ function parseOpenAiResponse(
     throw new Error(`Invalid ${providerLabel} response shape: ${parsed.error.message}`);
   }
 
-  const choice = parsed.data.choices[0];
-  const message = choice?.message;
+  const message = parsed.data.choices[0]?.message;
   const rawText = typeof message?.content === "string" ? message.content : "";
   const answerText = shouldStripReasoning ? stripReasoning(rawText) : rawText;
   const textBlocks: ContentBlockLike[] =
@@ -337,10 +331,7 @@ function parseOpenAiResponse(
     input: JSON.parse(tc.function.arguments) as unknown,
   }));
 
-  return {
-    stop_reason: choice?.finish_reason === "tool_calls" ? "tool_use" : "end_turn",
-    content: [...textBlocks, ...toolUseBlocks],
-  };
+  return { content: [...textBlocks, ...toolUseBlocks] };
 }
 
 function getModelName(envVal: string | undefined, defaultModel: string): string {

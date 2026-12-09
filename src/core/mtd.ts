@@ -275,20 +275,20 @@ export function calculateMtd(input: MtdInput, options: { now?: Date } = {}): Mtd
   const b = band === undefined ? 0 : category === 2 ? band.bCat2 : band.bCat1And3;
   const rule = [
     CATEGORY[category],
-    `P = (∑Y − ∑K) + (Y1 − K1) + (Y2 − K2) × n − reliefs = ${signedRm(c.p)}, with EPF relief capped at RM4,000 for the year.`,
+    `P = (∑Y − ∑K) + (Y1 − K1) + (Y2 − K2) × n − reliefs = ${formatRm(c.p)}, with EPF relief capped at RM4,000 for the year.`,
     band === undefined
       ? "P is RM5,000 or less, below the first tax band, so there is no MTD."
-      : `MTD = [(P − M) × R + B − X] / (n + 1) = (${signedRm(c.tax)} − ${formatRm(ytd.mtd)}) / ${c.n + 1}, with the band picked on P floored to whole ringgit (ADR 0002), truncated to the sen and rounded up to the next 5 sen. Under RM10, nothing is deducted.`,
+      : `MTD = [(P − M) × R + B − X] / (n + 1) = (${formatRm(c.tax)} − ${formatRm(ytd.mtd)}) / ${c.n + 1}, with the band picked on P floored to whole ringgit (ADR 0002), truncated to the sen and rounded up to the next 5 sen. Under RM10, nothing is deducted.`,
   ].join(" ");
   const citation: Citation = {
     item: "MTD",
     employee: toRm(c.mtd),
     employer: 0,
-    rule,
+    rule: rule + olderScheduleNote(table, payPeriod),
     ...(band === undefined
       ? {}
       : {
-          tableRow: `Row ${band.no} (P ${bandRange(band)}): M ${formatRm(band.m)}, R ${band.ratePercent}%, B ${signedRm(b)}`,
+          tableRow: `Row ${band.no} (P ${bandRange(band)}): M ${formatRm(band.m)}, R ${band.ratePercent}%, B ${formatRm(b)}`,
         }),
     source: table.source,
     effectiveFrom: table.effectiveFrom,
@@ -340,7 +340,7 @@ function nonResident(salary: number, payPeriod: string, table: MtdTable): MtdRes
     item: "MTD",
     employee: toRm(mtd),
     employer: 0,
-    rule: `Non-resident (not resident, or not known to be resident, in Malaysia): a flat ${NON_RESIDENT_RATE_PERCENT}% of the remuneration, with no reliefs or rebates (Section D.a): ${NON_RESIDENT_RATE_PERCENT}% of ${formatRm(salary)}, truncated to the sen and rounded up to the next 5 sen. Under RM10, nothing is deducted.`,
+    rule: `Non-resident (not resident, or not known to be resident, in Malaysia): a flat ${NON_RESIDENT_RATE_PERCENT}% of the remuneration, with no reliefs or rebates (Section D.a): ${NON_RESIDENT_RATE_PERCENT}% of ${formatRm(salary)}, truncated to the sen and rounded up to the next 5 sen. Under RM10, nothing is deducted.${olderScheduleNote(table, payPeriod)}`,
     source: table.source,
     effectiveFrom: table.effectiveFrom,
   };
@@ -364,6 +364,10 @@ function bandRange(band: MtdBand): string {
   return `${ringgit(band.above + 100)} to ${ringgit(band.upTo)}`;
 }
 
-function signedRm(sen: number): string {
-  return sen < 0 ? `−${formatRm(-sen)}` : formatRm(sen);
+/** LHDN issues an MTD schedule for each tax year, so one from an earlier year may be out of date. */
+function olderScheduleNote(table: MtdTable, payPeriod: string): string {
+  const scheduleYear = table.effectiveFrom.slice(0, 4);
+  const year = payPeriod.slice(0, 4);
+  if (year <= scheduleYear) return "";
+  return ` No ${year} MTD schedule is loaded, so this uses the ${scheduleYear} schedule and reliefs. Check LHDN for a newer one.`;
 }

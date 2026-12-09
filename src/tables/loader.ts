@@ -19,7 +19,8 @@ export interface RateTableMeta {
   readonly source: TableSource;
 }
 
-const PAY_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** A pay period: a calendar month as YYYY-MM. */
+export const PAY_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** No table of this kind was in effect yet for the pay period. */
 export class NoTableInEffectError extends Error {

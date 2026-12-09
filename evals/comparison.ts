@@ -19,16 +19,14 @@ import {
   parsePositiveInteger,
   runEvalSuite,
 } from "./runner.ts";
-import type { Scorecard } from "./scorecard.ts";
+import { RUBRIC_DIMENSION_COUNT, round2, type Scorecard } from "./scorecard.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const BYTES_PER_GIB = 1024 ** 3;
-const DECIMALS_SCALE = 100;
 const DEFAULT_COMPARE_RUNS = 3;
 const MEDIAN = 0.5;
 const PERCENTILE_95 = 0.95;
-const RUBRIC_DIMENSION_COUNT = 3;
 
 /** One full eval suite run for one agent model. */
 export interface ComparisonRun {
@@ -77,10 +75,6 @@ export interface Comparison {
   readonly judgeModel: string;
   readonly hardware: Hardware;
   readonly models: readonly ModelSummary[];
-}
-
-function round2(value: number): number {
-  return Math.round(value * DECIMALS_SCALE) / DECIMALS_SCALE;
 }
 
 /** Mean of a non-empty list: every model in a comparison has at least one run. */

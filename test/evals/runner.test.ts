@@ -223,14 +223,12 @@ describe("agent loop and suite-level gating", () => {
           agentRound++;
           if (agentRound === 1) {
             return Promise.resolve({
-              stop_reason: "tool_use",
               content: [
                 { type: "tool_use", id: "call_1", name: evalCase.expectedTool, input: "oops" },
               ],
             });
           }
           return Promise.resolve({
-            stop_reason: "end_turn",
             content: [{ type: "text", text: "RM0.00" }],
           });
         },
@@ -303,7 +301,6 @@ describe("agent loop and suite-level gating", () => {
             params.messages.length > 1;
           if (!isSoc05Answer) return base.messages.create(params);
           return Promise.resolve({
-            stop_reason: "end_turn",
             content: [{ type: "text", text: `${agentAnswer(soc05)} Yes, you can opt out.` }],
           });
         },

@@ -172,6 +172,15 @@ describe("calculateMtd", () => {
     expect(result.yearToDate?.tp1Reliefs).toBe(6000);
   });
 
+  it("says so when the schedule is from an earlier year than the pay period", () => {
+    const note = "No 2027 MTD schedule is loaded, so this uses the 2026 schedule and reliefs.";
+    const resident = calculateMtd({ ...single, payPeriod: "2027-01" });
+    expect(resident.citations[0]?.rule).toContain(note);
+    const nonResident = calculateMtd({ ...single, taxResident: false, payPeriod: "2027-01" });
+    expect(nonResident.citations[0]?.rule).toContain(note);
+    expect(calculateMtd(single).citations[0]?.rule).not.toContain("schedule is loaded");
+  });
+
   it("defaults the pay period to the current month in Malaysia", () => {
     const { payPeriod: _, ...input } = single;
     const result = calculateMtd(input, { now: new Date("2026-01-15T00:00:00Z") });

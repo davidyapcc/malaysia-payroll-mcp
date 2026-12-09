@@ -144,13 +144,13 @@ export function parseCsv(csv: string, text: string, source: TableSource): Parsed
     case "epf":
       return { ...parsed, body: renderEpf(meta, parseEpf(rows)) };
     case "socso":
-      return { ...parsed, body: renderBanded(meta, "SocsoTable", "bands", parseSocso(rows)) };
+      return { ...parsed, body: renderBanded(meta, "SocsoTable", parseSocso(rows)) };
     case "skbbk":
-      return { ...parsed, body: renderBanded(meta, "SkbbkTable", "bands", parseSkbbk(rows)) };
+      return { ...parsed, body: renderBanded(meta, "SkbbkTable", parseSkbbk(rows)) };
     case "eis":
-      return { ...parsed, body: renderBanded(meta, "EisTable", "bands", parseEis(rows)) };
+      return { ...parsed, body: renderBanded(meta, "EisTable", parseEis(rows)) };
     case "mtd":
-      return { ...parsed, body: renderBanded(meta, "MtdTable", "bands", parseMtd(rows)) };
+      return { ...parsed, body: renderBanded(meta, "MtdTable", parseMtd(rows)) };
   }
 }
 
@@ -433,14 +433,14 @@ function renderEpf(meta: Meta, parts: Record<EpfPart, EpfBand[]>): string {
   return lines.join("\n");
 }
 
-function renderBanded(meta: Meta, type: string, key: string, bands: readonly object[]): string {
+function renderBanded(meta: Meta, type: string, bands: readonly object[]): string {
   return [
     header(meta.csv),
     `import type { ${type} } from "../types.js";`,
     "",
     `export const table: ${type} = {`,
     ...renderMeta(meta),
-    `  ${key}: [`,
+    "  bands: [",
     ...bands.map((band) => renderRow(band, "    ")),
     "  ],",
     "};",

@@ -8,7 +8,7 @@ import {
 } from "./grading.ts";
 
 const PERCENT_SCALE = 100;
-const RUBRIC_DIMENSION_COUNT = 3;
+export const RUBRIC_DIMENSION_COUNT = 3;
 const GATE_MEAN_DECIMALS = 2;
 
 /** Layer 1 misses allowed among standard (non-refusal) cases. Refusal cases never get a miss. */
@@ -94,7 +94,7 @@ interface ScorecardInput {
   readonly note?: string;
 }
 
-function round2(value: number): number {
+export function round2(value: number): number {
   return Math.round(value * PERCENT_SCALE) / PERCENT_SCALE;
 }
 

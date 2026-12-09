@@ -20,6 +20,11 @@ export interface SocsoEisInput {
   readonly citizenship: Citizenship;
   /** Defaults to covered. Only locals can opt out, and only with PERKESO's approval. */
   readonly skbbkStatus?: SkbbkStatus | undefined;
+  /**
+   * Only matters from 55 to 59: whether SOCSO contributions were payable before the employee was
+   * 55. Defaults to true.
+   */
+  readonly socsoContributedBefore55?: boolean | undefined;
   /** Required from 57 to 59: whether EIS contributions were payable before the employee was 57. */
   readonly eisPayableBefore57?: boolean | undefined;
   /** YYYY-MM. Defaults to the current month in Malaysia. */
@@ -42,6 +47,9 @@ export interface SocsoEisResult {
   readonly citations: readonly Citation[];
   readonly explanation: string;
 }
+
+/** Payroll months from which PERKESO raises the SKBBK rate: 1.00% (phase 2), then 1.25% (phase 3). */
+const SKBBK_RATE_CHANGES = ["2028-06", "2031-06"];
 
 interface Band {
   readonly no: number;
@@ -89,7 +97,11 @@ export function calculateSocsoEis(
   // SOCSO (Act 4)
   const socsoTable = tableInEffect(socsoTableFor, payPeriod);
   const socsoBand = bandFor(socsoTable.bands, wages);
-  const first = !foreign && age < 60;
+  // Locals and foreign workers alike (foreign workers joined the invalidity scheme on 1 July 2024).
+  const joinedAt55OrOlder = age >= 55 && input.socsoContributedBefore55 === false;
+  const first = age < 60 && !joinedAt55OrOlder;
+  const assumesEarlierContributions =
+    first && age >= 55 && input.socsoContributedBefore55 === undefined;
   const socso = first
     ? {
         category: "first" as const,
@@ -102,8 +114,8 @@ export function calculateSocsoEis(
     employee: toRm(socso.employee),
     employer: toRm(socso.employer),
     rule: first
-      ? "First category (employment injury and invalidity): locals under 60. The employee's share is for invalidity."
-      : `Second category (employment injury only): ${foreign ? "a foreign worker" : "aged 60 and over"}. The employer pays, the employee pays nothing to SOCSO.`,
+      ? `First category (employment injury and invalidity): under 60. The employee's share is for invalidity.${assumesEarlierContributions ? " Assumes SOCSO contributions were payable before 55; if this employee first joined SOCSO at 55 or older, pass socsoContributedBefore55: false." : ""}`
+      : `Second category (employment injury only): ${age >= 60 ? "aged 60 and over" : "first joined SOCSO at 55 or older"}. The employer pays, the employee pays nothing to SOCSO.`,
     tableRow: `${rowLabel(socsoBand)}, ${socso.category} category`,
     source: socsoTable.source,
     effectiveFrom: socsoTable.effectiveFrom,
@@ -116,11 +128,13 @@ export function calculateSocsoEis(
   if (skbbkTable.inEffect && skbbkStatus === "covered") {
     const band = bandFor(skbbkTable.table.bands, wages);
     skbbk = band.employee;
+    const tableMonth = skbbkTable.table.effectiveFrom.slice(0, 7);
+    const isRateOutOfDate = SKBBK_RATE_CHANGES.some((m) => tableMonth < m && m <= payPeriod);
     skbbkCitation = {
       item: "SKBBK",
       employee: toRm(skbbk),
       employer: 0,
-      rule: "SKBBK (Lindung 24 Jam) covers non-employment injury. The employee pays it alone, in both SOCSO categories.",
+      rule: `SKBBK (Lindung 24 Jam) covers non-employment injury. The employee pays it alone, in both SOCSO categories.${isRateOutOfDate ? " PERKESO's SKBBK rate has gone up since this table took effect, and the newer table isn't loaded, so this figure is too low." : ""}`,
       tableRow: rowLabel(band),
       source: skbbkTable.table.source,
       effectiveFrom: skbbkTable.table.effectiveFrom,

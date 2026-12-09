@@ -17,11 +17,12 @@ export function toRm(sen: number): number {
   return sen / 100;
 }
 
-/** Formats sen as RM with thousands separators, for example RM2,980.01. */
+/** Formats sen as RM with thousands separators, for example RM2,980.01 or −RM400.00. */
 export function formatRm(sen: number): string {
-  const ringgit = Math.trunc(sen / 100).toLocaleString("en-US");
-  const cents = String(sen % 100).padStart(2, "0");
-  return `RM${ringgit}.${cents}`;
+  const abs = Math.abs(sen);
+  const ringgit = Math.trunc(abs / 100).toLocaleString("en-US");
+  const cents = String(abs % 100).padStart(2, "0");
+  return `${sen < 0 ? "−" : ""}RM${ringgit}.${cents}`;
 }
 
 /**

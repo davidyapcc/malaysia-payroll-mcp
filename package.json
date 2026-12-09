@@ -1,6 +1,6 @@
 {
   "name": "malaysia-payroll-mcp",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "MCP server for Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS, MTD/PCB), with a citation behind every number",
   "license": "MIT",
   "author": "David Yap",
@@ -51,6 +51,7 @@
     "check": "pnpm gen:tables:check && pnpm lint && pnpm typecheck && pnpm test",
     "dev:worker": "wrangler dev",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "smoke:worker": "scripts/smoke-worker.sh",
     "deploy:worker": "wrangler deploy",
     "prepublishOnly": "pnpm build"
   },

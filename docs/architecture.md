@@ -55,9 +55,10 @@ malaysia-payroll-mcp/
 ├── evals/
 │   ├── cases.jsonl            # 35 prompts paired 1:1 with test/golden/cases.json
 │   ├── grading.ts             # Layer 1 deterministic checks (incl. refusal retries) and judge JSON parser
+│   ├── attribution.ts         # Reads RM amounts out of an answer and which party each belongs to
 │   ├── scorecard.ts           # Aggregation, the CI gate and the Markdown scorecard
 │   ├── controls.ts            # Seeded bad answers: zod schema and the "judge must catch" rule
-│   ├── controls.json          # Five seeded bad answers the judge must catch on every live run
+│   ├── controls.json          # Six seeded bad answers the judge must catch on every live run
 │   ├── providers.ts           # Anthropic, OpenAI and Ollama LLM client adapters
 │   ├── runner.ts              # Agent tool loop, judge calls with one retry, and scorecard writer
 │   ├── agents-sdk.ts          # Eval agent on the OpenAI Agents SDK, and its MCP server adapter (ADR 0006)
@@ -67,7 +68,7 @@ malaysia-payroll-mcp/
 ├── server.json                # MCP Registry manifest
 └── .github/
     ├── dependabot.yml
-    └── workflows/{ci,publish}.yml
+    └── workflows/{ci,publish,deploy-worker}.yml
 ```
 
 **`core/` never imports from `mcp/`.** The calculations stay plain functions that can be tested without a server, and the MCP layer is a thin adapter on top. That keeps 100% core coverage cheap and lets a later country server reuse the core. Keep `money.ts`, `citation.ts` and `tables/loader.ts` free of Malaysia-specific logic, so they can move into a shared package if a second country happens.
@@ -102,7 +103,7 @@ malaysia-payroll-mcp/
 
 **Rounding rules live with each table.** EPF: whole ringgit, each share rounded up separately. MTD: truncate intermediate values to 2 decimal places, then round the result up to the next 5 sen. SOCSO and EIS: exact table amounts, no rounding.
 
-**Inputs that can't be derived from anything else.** `skbbkStatus` (covered by default, can only be opted out with PERKESO's approval, locals only) and `eisPayableBefore57`. Neither can be worked out from age or date of birth.
+**Inputs that can't be derived from anything else.** `skbbkStatus` (covered by default, can only be opted out with PERKESO's approval, locals only), `socsoContributedBefore55` (true by default; false puts an employee aged 55 to 59 in the second category) and `eisPayableBefore57`. None can be worked out from age or date of birth.
 
 **Every result carries citations and an explanation.** Each number comes with a `Citation { rule, tableRow?, source, effectiveFrom }`, and each result has a short `explanation` rendered from those citations, so the explanation can never disagree with the number. There's no separate `explain_calculation` tool: it would make the agent send the whole result back for a second round trip, which is one more way to fail the eval.
 
@@ -117,7 +118,7 @@ malaysia-payroll-mcp/
 | Tool | Key inputs | Output |
 | --- | --- | --- |
 | `calculate_epf` | `monthlySalary`, `age`, `citizenship`, `registeredWithEpfBefore1Aug1998?`, `payPeriod?` | employee and employer shares, citations, explanation |
-| `calculate_socso_eis` | `monthlySalary`, `age`, `citizenship`, `skbbkStatus?` (default `covered`), `eisPayableBefore57?` (required from 57 to 59), `payPeriod?` | SOCSO, SKBBK and EIS shares, band, citations, explanation |
+| `calculate_socso_eis` | `monthlySalary`, `age`, `citizenship`, `skbbkStatus?` (default `covered`), `socsoContributedBefore55?` (default true; only matters from 55 to 59), `eisPayableBefore57?` (required from 57 to 59), `payPeriod?` | SOCSO, SKBBK and EIS shares, band, citations, explanation |
 | `calculate_mtd` | `monthlySalary`, `epfEmployee` (from `calculate_epf`), `taxResident?` (default true; false = flat 30%), `taxCategory` (LHDN's 1, 2 or 3; required for residents), `children?`, `tp1Reliefs?`, `yearToDate?` (required from February: totals, or `same_salary_all_year`), `payPeriod?` | MTD amount, the formula's working (K1, K2, P, band), citations, explanation |
 | `calculate_net_pay` | the inputs above, except `epfEmployee` (taken from the EPF result); `taxResident` is required for non-Malaysians | deductions, net pay, employer contributions and cost, the rules each calculation used, every citation, explanation |
 
@@ -133,7 +134,8 @@ Resources: `payroll://tables/{kind}/{effectiveFrom}`, for example `payroll://tab
 | Generated tables up to date | `pnpm gen:tables:check` (fails on any changed, missing or stale generated file) | every PR | required |
 | Golden unit tests | Vitest | every PR, Node 24 and 26 | required, 100% coverage of `src/` (except `src/entry/`) and `evals/` (except the `evals/run.ts` and `evals/compare.ts` entry points; their logic, `runCli` and `runCompareCli`, is tested) |
 | MCP contract | Vitest plus `InMemoryTransport` client | every PR | required |
-| Agent eval | `evals/run.ts`, agent and judge `gpt-4o` (`OPENAI_API_KEY`), temperature 0 (ADR 0004) | same-repo PRs touching `src/`, `evals/`, or dependencies (Dependabot PRs skipped), and manual `workflow_dispatch` runs | required: Layer 1 >= 32/34 standard cases, every refusal case passes, Layer 2 mean >= 4.0/5.0, 0 hallucinated citations, 0 judge errors, 0 agent errors, all 5 seeded controls caught |
+| Worker wiring | `pnpm smoke:worker`: runs the Worker under `wrangler dev` and checks `/health`, the 401 on `/mcp`, the OAuth metadata and the sign-in rate limit | every PR, and before each deploy | required |
+| Agent eval | `evals/run.ts`, agent and judge `gpt-4o` (`OPENAI_API_KEY`), temperature 0 (ADR 0004) | same-repo PRs touching `src/`, `evals/`, or dependencies (Dependabot PRs skipped), and manual `workflow_dispatch` runs | required: Layer 1 >= 32/34 standard cases, every refusal case passes, Layer 2 mean >= 4.0/5.0, 0 hallucinated citations, 0 judge errors, 0 agent errors, all 6 seeded controls caught |
 | Manual | MCP Inspector, Claude Desktop, Claude Code, and a manual eval run (`workflow_dispatch`) | before each tag | checklist |
 
 **Eval cost and key exposure.** Evals spend API credits, and fork PRs can't see secrets. So the eval job runs only on same-repo PRs (`pull_request` event, never `pull_request_target`) and on manual `workflow_dispatch` runs. Fork PRs and Dependabot PRs run unit tests only. It uses `OPENAI_API_KEY` (`gpt-4o` for the agent and the judge, chosen over `gpt-4o-mini`, see ADR 0004; each run costs more than the mini model did) at temperature 0, runs cases with bounded concurrency (5) and hard `max_tokens` limits, is skipped on PRs when `src/`, `evals/`, and dependency lockfiles are unchanged, and the API key has a monthly spend limit.
@@ -143,7 +145,7 @@ Resources: `payroll://tables/{kind}/{effectiveFrom}`, for example `payroll://tab
 Releases are tagged on GitHub. `.github/workflows/publish.yml` publishes each version tag to npm and the MCP Registry.
 
 - **Versioning.** A new rate table is a minor version. So is any fix that changes a number, with a "results changed" note in the release notes, never a quiet patch. A schema change that breaks callers is a major version. Patch versions cover everything else.
-- **Publishing.** Pushing a version tag (a bare number such as `0.2.0`, no `v` prefix) runs `publish.yml`. It checks the tag equals the version in `package.json` and `server.json`, runs `pnpm check`, then publishes to npm through trusted publishing (OIDC, needs `id-token: write`, provenance is automatic), then to the MCP Registry with `mcp-publisher login github-oidc`. No npm token is stored. The first npm publish (0.2.0) was manual, because trusted publishing can only be configured on a package that already exists; 0.3.0 and later publish from CI. Publish runs on Node 24.
+- **Publishing.** Pushing a version tag (a bare number such as `0.2.0`, no `v` prefix) runs `publish.yml`. A `check` job with no publishing rights checks the tag equals the version in `package.json` and `server.json` and runs `pnpm check`. Only then does the `publish` job, which holds `id-token: write`, build and publish to npm through trusted publishing (OIDC, provenance is automatic), then to the MCP Registry with `mcp-publisher login github-oidc` (the download is checked against a pinned SHA-256). Actions are pinned to commit SHAs; Dependabot updates them. No npm token is stored. The first npm publish (0.2.0) was manual, because trusted publishing can only be configured on a package that already exists; 0.3.0 and later publish from CI. Publish runs on Node 24.
 - **Registry identity.** `server.json` `name` and `package.json` `mcpName` are both `io.github.davidyapcc/malaysia-payroll-mcp`. A release bumps the version in four places: `package.json`, `src/version.ts` and both `version` fields in `server.json`. `test/server-json.test.ts` and `test/version.test.ts` fail if they drift, and the publish workflow checks the tag against `package.json` before running them. The Registry is still in preview and may reset, so don't treat the listing as permanent.
 - **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until ADR 0008, which adds OAuth with GitHub sign-in.
 - **Dependencies.** Dependabot, weekly, minor and patch updates grouped into one PR. CI alone decides whether it merges. Dependabot PRs skip the eval job, because they can't read repo secrets, and a skipped job reports as passing.

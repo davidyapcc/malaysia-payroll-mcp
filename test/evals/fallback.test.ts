@@ -7,7 +7,7 @@ import {
   type ResolvedProvider,
 } from "../../evals/providers.js";
 
-const OK = { stop_reason: "end_turn", content: [{ type: "text", text: "OK" }] };
+const OK = { content: [{ type: "text", text: "OK" }] };
 
 /** A client that answers OK, or throws `error` on every call. */
 function clientThat(error?: unknown, calls: string[] = []): LlmClient {

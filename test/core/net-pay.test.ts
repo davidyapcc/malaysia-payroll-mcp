@@ -69,6 +69,17 @@ describe("calculateNetPay", () => {
     );
   });
 
+  it("writes a negative net pay with one leading minus sign", () => {
+    const result = calculateNetPay({
+      ...employee,
+      monthlySalary: 3000,
+      payPeriod: "2026-12",
+      yearToDate: { remuneration: 500_000, epf: 4000, mtd: 0 },
+    });
+    expect(result.netPay).toBe(-105_172.8);
+    expect(result.explanation).toContain("in statutory deductions = −RM105,172.80.");
+  });
+
   it("uses one pay period for every line when it defaults", () => {
     const now = new Date("2026-01-31T16:30:00Z"); // 1 Feb 00:30 in Malaysia
     const { payPeriod: _, yearToDate: __, ...input } = employee;

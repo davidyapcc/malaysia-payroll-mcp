@@ -2,7 +2,7 @@ import { eisTables, epfTables, mtdTables, skbbkTables, socsoTables } from "./gen
 import { selectTable } from "./loader.js";
 import type { EisTable, EpfTable, MtdTable, SkbbkTable, SocsoTable } from "./types.js";
 
-export { NoTableInEffectError } from "./loader.js";
+export { NoTableInEffectError, PAY_PERIOD } from "./loader.js";
 export type * from "./types.js";
 
 /** The EPF Third Schedule in effect for a pay period (YYYY-MM). */

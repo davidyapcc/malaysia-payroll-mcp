@@ -79,10 +79,10 @@ describe("party attribution across 'and'", () => {
     );
   });
 
-  it("still fails the live NP-05 answer, which never states the RM 161.90 employer contributions total", () => {
+  it("still fails the live NP-05 answer, which never states the RM 186.65 employer contributions total", () => {
     const result = grade("NP-05", answer("NP-05"));
     expect(result.hasValidProse).toBe(false);
-    expect(result.failureReasons.join(" ")).toContain("161.90");
+    expect(result.failureReasons.join(" ")).toContain("186.65");
   });
 });
 

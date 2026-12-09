@@ -260,9 +260,9 @@
       },
       "expected": {
         "socso": {
-          "category": "second",
-          "employer": 36.9,
-          "employee": 0
+          "category": "first",
+          "employer": 51.65,
+          "employee": 14.75
         },
         "skbbk": {
           "employee": 22.15
@@ -658,25 +658,25 @@
       "expected": {
         "deductions": {
           "epf": 100,
-          "socso": 0,
+          "socso": 24.75,
           "skbbk": 37.15,
           "eis": 0,
           "mtd": 124,
-          "total": 261.15
+          "total": 285.9
         },
-        "netPay": 4738.85,
+        "netPay": 4714.1,
         "employerContributions": {
           "epf": 100,
-          "socso": 61.9,
+          "socso": 86.65,
           "eis": 0,
-          "total": 161.9
+          "total": 186.65
         },
         "basis": {
           "epfPart": "F",
-          "socsoCategory": "second",
+          "socsoCategory": "first",
           "eisCovered": false
         },
-        "employerCost": 5161.9
+        "employerCost": 5186.65
       }
     },
     {
@@ -693,25 +693,25 @@
       "expected": {
         "deductions": {
           "epf": 100,
-          "socso": 0,
+          "socso": 24.75,
           "skbbk": 37.15,
           "eis": 0,
           "mtd": 1500,
-          "total": 1637.15
+          "total": 1661.9
         },
-        "netPay": 3362.85,
+        "netPay": 3338.1,
         "employerContributions": {
           "epf": 100,
-          "socso": 61.9,
+          "socso": 86.65,
           "eis": 0,
-          "total": 161.9
+          "total": 186.65
         },
         "basis": {
           "epfPart": "F",
           "taxResident": false,
           "taxCategory": null
         },
-        "employerCost": 5161.9
+        "employerCost": 5186.65
       }
     }
   ]
