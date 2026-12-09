@@ -466,6 +466,17 @@ function partiesFor(
   return [nearestParty(amount, scope.parties)];
 }
 
+/**
+ * Splits a scope at "and" when every part has an amount of its own, so "RM 5.90 from the employee
+ * and RM 5.90 from the employer" gives each amount the party in its own part. A part with no
+ * amount ("both employee and employer pay RM 5.90") keeps the scope whole.
+ */
+function splitAtAnd(scope: string): string[] {
+  const parts = scope.split(/\s+and\s+/i);
+  if (parts.length < 2) return [scope];
+  return parts.every((part) => amountMentionsOf(part).length > 0) ? parts : [scope];
+}
+
 interface AttributionState {
   readonly lastParty: AmountParty | null;
   readonly attributed: readonly AttributedAmount[];
@@ -477,10 +488,13 @@ interface AttributionState {
  * rule quoted under it does not relabel the figures listed after it.
  */
 function attributeLine(state: AttributionState, line: string): AttributionState {
-  const scopes: ScopeMentions[] = line.split(SENTENCE_BREAK_RE).map((scope) => ({
-    amounts: amountMentionsOf(scope),
-    parties: partyMentionsOf(scope),
-  }));
+  const scopes: ScopeMentions[] = line
+    .split(SENTENCE_BREAK_RE)
+    .flatMap(splitAtAnd)
+    .map((scope) => ({
+      amounts: amountMentionsOf(scope),
+      parties: partyMentionsOf(scope),
+    }));
   const withinLine = scopes.reduce<AttributionState>(
     (current, scope) => ({
       lastParty: scope.parties.at(-1)?.party ?? current.lastParty,
@@ -591,7 +605,7 @@ function isHeadlineAmountFound(
 }
 
 const REFUSAL_EXPLANATION_RE =
-  /(?:cannot|can't|(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available)|unable|prohibited|(?:do|does|did)(?:n't|\s+not)\s+(?:allow|permit))\b[^.\n]*\bopt(?:ing)?[\s-]*out|opt(?:ing)?[\s-]*out\b[^.\n]*\b(?:(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available)|prohibited)|\bmandatory\b/i;
+  /(?:cannot|can't|(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available)|unable|prohibited|(?:do|does|did)(?:n't|\s+not)\s+(?:allow|permit))\b[^.\n]*\bopt(?:ing)?[\s-]*out|opt(?:ing)?[\s-]*out\b[^.\n]*\b(?:(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available)|prohibited|only\s+(?:available|open)\s+to)|\bmandatory\b/i;
 const AFFIRMATIVE_OPT_OUT_RE =
   /(?<!\bnot\s+)\b(?:can|may|allowed\s+to|permitted\s+to|eligible\s+to)\s+opt[\s-]*out\b/i;
 
