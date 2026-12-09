@@ -6,4 +6,3 @@ evals/results/
 .env
 .env.*
 .DS_Store
-.wrangler/
