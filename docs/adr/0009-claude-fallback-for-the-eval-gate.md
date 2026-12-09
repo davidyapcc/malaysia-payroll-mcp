@@ -50,6 +50,15 @@ The gate passed: Layer 1 34/34, the must-pass case passed, rubric mean 4.69, 0 h
 
 The prompt line from the first run is gone. ADR 0004 says a high score should come from the server's tool descriptions and results, not from the eval telling the agent what the grader checks, and real clients never see the eval's prompt. The cause was in the server: the `skbbkStatus` field said foreign workers can't opt out, which told a careful model to send `covered`. The field now says to pass `opted_out` when the user says so, without judging whether the opt-out is allowed, because the tool checks that and returns an error. Every client gets this text. The run that checks it is the CI run on the commit that made the change, on whichever provider is up.
 
+## Fourth live run (release PR #38, 2026-12-09)
+
+Layer 1 31/34, rubric mean 4.71, 0 hallucinated citations, all 6 controls caught. Of the four failures, two came from grader gaps, now fixed:
+
+- **EIS-01 and EIS-04:** the answers said "RM 5.90 from the employee and RM 5.90 from the employer". The nearest party word to the second amount was "employee", so the employer's share counted as missing. A clause now splits at "and" when each half has its own amount, so each amount takes the party named in its half. A sentence like "both employee and employer pay RM 5.90" stays whole.
+- **SOC-05:** "The opt-out is only available to local employees" now counts as explaining the refusal.
+
+One failure was a real miss, and it stands. NP-05 never states the RM 161.90 employer contributions total; it gives only the RM 5,161.90 employer cost.
+
 ## Consequences
 
 - The thresholds were tuned on `gpt-4o`. If a later Haiku run misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token). If Haiku fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay.
