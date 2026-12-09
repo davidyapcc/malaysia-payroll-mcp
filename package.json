@@ -49,6 +49,9 @@
     "eval:local": "pnpm build && EVAL_PROVIDER=ollama node --env-file-if-exists=.env evals/run.ts",
     "eval:compare": "pnpm build && node --env-file-if-exists=.env evals/compare.ts",
     "check": "pnpm gen:tables:check && pnpm lint && pnpm typecheck && pnpm test",
+    "dev:worker": "wrangler dev",
+    "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "deploy:worker": "wrangler deploy",
     "prepublishOnly": "pnpm build"
   },
   "packageManager": "pnpm@12.15.0",
@@ -66,6 +69,7 @@
     "@vitest/coverage-v8": "^5.1.0",
     "openai": "^7.62.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "wrangler": "^4.171.1"
   }
 }

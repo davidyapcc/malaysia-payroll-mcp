@@ -3,3 +3,8 @@ minimumReleaseAgeExclude:
   - "@modelcontextprotocol/core@2.4.0"
   - "@modelcontextprotocol/server@2.4.0"
   - "@modelcontextprotocol/client@2.4.0"
+
+# wrangler (dev only) needs these to fetch their platform binaries.
+allowBuilds:
+  esbuild: true
+  workerd: true
