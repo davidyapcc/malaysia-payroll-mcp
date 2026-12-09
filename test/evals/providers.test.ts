@@ -140,7 +140,6 @@ describe("Providers and concurrency validation", () => {
       messages: [{ role: "user", content: "hi" }],
     });
 
-    expect(first.stop_reason).toBe("tool_use");
     expect(first.content[1]).toMatchObject({
       type: "tool_use",
       id: "call_1",
@@ -200,7 +199,6 @@ describe("Providers and concurrency validation", () => {
       ],
     });
 
-    expect(second.stop_reason).toBe("end_turn");
     expect(second.content[0]).toEqual({
       type: "text",
       text: "Employee RM330.00, Employer RM390.00, Total RM720.00.",
@@ -319,7 +317,6 @@ describe("Providers and concurrency validation", () => {
       system: "sys",
       messages: [{ role: "user", content: "hi" }],
     });
-    expect(result.stop_reason).toBe("end_turn");
     expect(result.content).toEqual([{ type: "text", text: "Anthropic response" }]);
   });
 

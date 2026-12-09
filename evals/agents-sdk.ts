@@ -20,13 +20,12 @@ import {
   MAX_AGENT_TOKENS,
   MAX_TOOL_ROUNDS,
   recordToolCall,
+  retryAgentRound,
 } from "./runner.ts";
 
 type MCPTool = Awaited<ReturnType<MCPServer["listTools"]>>[number];
 
 const SERVER_NAME = "malaysia-payroll";
-/** One retry for a failed run, matching the hand-rolled loop's retry per round. */
-const AGENT_MAX_ATTEMPTS = 2;
 
 export const AGENT_IMPLEMENTATIONS = ["loop", "agents-sdk"] as const;
 export type AgentImplementation = (typeof AGENT_IMPLEMENTATIONS)[number];
@@ -127,18 +126,9 @@ export function createAgentsSdkAgent(
     return { toolCalls: server.calls, finalAnswer: cleanAnswer([result.finalOutput].join("")) };
   };
 
-  return async ({ prompt, mcpClient }) => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await runOnce(prompt, mcpClient);
-      } catch (error: unknown) {
-        if (attempt >= AGENT_MAX_ATTEMPTS) throw error;
-        console.error(
-          `Agents SDK run failed (attempt ${attempt}), retrying: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-  };
+  // One retry for a failed run, the same as the hand-rolled loop's retry per round.
+  return ({ prompt, mcpClient }) =>
+    retryAgentRound(() => runOnce(prompt, mcpClient), "Agents SDK run");
 }
 
 /**

@@ -49,7 +49,7 @@ Rules that matter for the code:
 | Wage ceiling FAQ | [FAQ: ceiling RM5k to RM6k](https://www.perkeso.gov.my/images/dokumen/011024%20-%20FAQ%20PENINGKATAN%20HAD%20SILING%20GAJI%20DARI%20RM5K%20KEPADA%20RM6K%20DI%20BAWAH%20AKSP%20969%20AKTA%204%20%20ASIP%202017%20AKTA%20800.pdf) | ✅ (linked, not read) |
 
 - Wage ceiling: **RM6,000 from 1 Oct 2024** (it was RM5,000 before). ✅
-- First category (employment injury plus invalidity, generally under 60): about 3% of wages in total. Second category (employment injury only, generally 60 and above): about 2%. Top band (wages above RM6,000): RM178.55 and RM119.05 in total. ✅ from the table
+- First category (employment injury plus invalidity): under 60 and first joined SOCSO before 55, about 3% of wages in total. Second category (employment injury only): 60 and above, or 55 and above when first joining SOCSO, about 2%. Foreign workers follow the same two categories since they joined the invalidity scheme on **1 Jul 2024** (employer 1.75%, worker 0.5%). ✅ [PERKESO: Foreign Worker](https://www.perkeso.gov.my/en/our-services/protection/foreign-worker.html), read Dec 9, 2026. The age-55 rule for locals is the same wording in Act 4; ⚠️ the Act itself was not re-read. Top band (wages above RM6,000): RM178.55 and RM119.05 in total. ✅ from the table
 - **Lindung 24 Jam / SKBBK (non-employment injury scheme).** See the dedicated section below.
 
 ## SKBBK / Lindung 24 Jam (Act 4 amendment, Act A1788)

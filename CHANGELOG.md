@@ -2,6 +2,26 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+**Results changed** for foreign workers, so this is a minor version (see [versioning](docs/architecture.md#release-and-infrastructure)).
+
+### Fixed
+
+- **SOCSO for foreign workers.** A foreign worker under 60 is now in the first category: the employer pays the first-category amount and the employee pays the invalidity share. They used to be put in the second category, with no employee share. Foreign workers joined the invalidity scheme on 1 July 2024 ([PERKESO](https://www.perkeso.gov.my/en/our-services/protection/foreign-worker.html)). At RM3,000 the result changes from employer RM36.90 / employee RM0.00 to employer RM51.65 / employee RM14.75; `calculate_net_pay` changes by the same amounts. Golden cases SOC-07, NP-04 and NP-05 are corrected.
+- A negative amount now prints with one leading minus sign (`−RM105,172.80`). A net pay below zero, which happens when MTD catches up on tax not deducted earlier in the year, used to print as `RM-105,172.-80`.
+
+### Added
+
+- `socsoContributedBefore55` on `calculate_socso_eis` and `calculate_net_pay`: pass `false` for an employee aged 55 to 59 who first joined SOCSO at 55 or older, which puts them in the second category. It defaults to `true`, and the SOCSO rule text says so when it relied on the default.
+- The MTD rule text now says when no schedule is loaded for the pay period's year (from January 2027 it uses the 2026 schedule), and the SKBBK rule text says when PERKESO's rate has risen past the loaded table (June 2028, June 2031).
+- `pnpm smoke:worker` runs the Worker under `wrangler dev` and checks its wiring. CI runs it on every PR and before each deploy.
+
+### Changed
+
+- Publishing: lint and tests run in a job that can't ask for the npm publishing token, actions are pinned to commit SHAs, and the `mcp-publisher` download is checked against a pinned SHA-256.
+- Internal: the eval's prose attribution moved to `evals/attribution.ts`, the unused `stop_reason` field is gone, and a few duplicated helpers are merged.
+
 ## 0.3.1 (2026-12-09)
 
 No tool results changed: every number the server returns is the same as in 0.3.0. The npm package changes only in the `skbbkStatus` field description (below); the rest of this release is the hosted endpoint, CI and docs.

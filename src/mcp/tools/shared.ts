@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { PayrollInputError } from "../../core/errors.js";
+import { PAY_PERIOD } from "../../tables/index.js";
 
 export const DISCLAIMER =
   "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN. Fixed monthly salaries only: overtime, commission, bonuses and arrears are not supported. Check results against the cited source.";
@@ -21,7 +22,7 @@ export const citizenship = z
 
 export const payPeriod = z
   .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+  .regex(PAY_PERIOD)
   .optional()
   .describe(
     "The calendar month the salary is paid for, as YYYY-MM. It decides which rate tables apply. Defaults to the current month in Malaysia.",

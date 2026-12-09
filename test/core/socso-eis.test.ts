@@ -45,11 +45,36 @@ describe("calculateSocsoEis", () => {
       });
     });
 
-    it("puts a foreign worker in the second category, still paying SKBBK", () => {
+    it("puts a foreign worker under 60 in the first category, still paying SKBBK", () => {
       const result = calculateSocsoEis({ ...base, citizenship: "non_malaysian" });
-      expect(result.socso).toEqual({ category: "second", employee: 0, employer: 36.9 });
+      expect(result.socso).toEqual({ category: "first", employee: 14.75, employer: 51.65 });
       expect(result.skbbk).toEqual({ employee: 22.15 });
-      expect(result.citations[0]?.rule).toContain("foreign worker");
+      expect(calculateSocsoEis({ ...base, citizenship: "non_malaysian", age: 60 }).socso).toEqual({
+        category: "second",
+        employee: 0,
+        employer: 36.9,
+      });
+    });
+
+    it("puts an employee who first joined SOCSO at 55 or older in the second category", () => {
+      const lateJoiner = { ...base, age: 56, socsoContributedBefore55: false };
+      const result = calculateSocsoEis(lateJoiner);
+      expect(result.socso).toEqual({ category: "second", employee: 0, employer: 36.9 });
+      expect(result.citations[0]?.rule).toContain("first joined SOCSO at 55 or older");
+      expect(
+        calculateSocsoEis({ ...lateJoiner, citizenship: "non_malaysian" }).socso.category,
+      ).toBe("second");
+      expect(calculateSocsoEis({ ...lateJoiner, age: 54 }).socso.category).toBe("first");
+    });
+
+    it("says so when it assumes earlier contributions from 55 to 59", () => {
+      const assumed = calculateSocsoEis({ ...base, age: 55 });
+      expect(assumed.socso.category).toBe("first");
+      expect(assumed.citations[0]?.rule).toContain("pass socsoContributedBefore55: false");
+      const stated = calculateSocsoEis({ ...base, age: 55, socsoContributedBefore55: true });
+      expect(stated.socso.category).toBe("first");
+      expect(stated.citations[0]?.rule).not.toContain("Assumes");
+      expect(calculateSocsoEis(base).citations[0]?.rule).not.toContain("Assumes");
     });
 
     it("moves to the second category at 60", () => {
@@ -71,6 +96,16 @@ describe("calculateSocsoEis", () => {
       expect(result.citations[1]).toMatchObject({ item: "SKBBK", employee: 0 });
       expect(result.citations[1]?.rule).toContain("opted out");
       expect(result.citations[1]).not.toHaveProperty("tableRow");
+    });
+
+    it("says the figure is too low once PERKESO's rate has gone up past the loaded table", () => {
+      const note = "the newer table isn't loaded, so this figure is too low";
+      expect(calculateSocsoEis({ ...base, payPeriod: "2028-05" }).citations[1]?.rule).not.toContain(
+        note,
+      );
+      expect(calculateSocsoEis({ ...base, payPeriod: "2028-06" }).citations[1]?.rule).toContain(
+        note,
+      );
     });
 
     it("explains that nothing is due before June 2026, citing the SKBBK table", () => {

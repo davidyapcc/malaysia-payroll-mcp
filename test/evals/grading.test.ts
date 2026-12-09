@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { containsRmAmount } from "../../evals/attribution.js";
 import {
   buildEvalCases,
   canonicalizeArgs,
-  containsRmAmount,
   type EvalCase,
   evaluateLayer1,
   type GoldenFile,
@@ -153,6 +153,7 @@ describe("Layer 1: argument canonicalization and number matching", () => {
         age: 30,
         citizenship: "malaysian",
         skbbkStatus: "covered",
+        socsoContributedBefore55: true,
         payPeriod: "2026-11",
       }),
     );

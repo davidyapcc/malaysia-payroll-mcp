@@ -15,6 +15,8 @@ export interface NetPayInput {
   readonly registeredWithEpfBefore1Aug1998?: boolean | undefined;
   /** SOCSO: defaults to covered. */
   readonly skbbkStatus?: SkbbkStatus | undefined;
+  /** SOCSO: only matters from 55 to 59. Defaults to true. */
+  readonly socsoContributedBefore55?: boolean | undefined;
   /** EIS: required from 57 to 59. */
   readonly eisPayableBefore57?: boolean | undefined;
   /** MTD: defaults to true, except that a non-Malaysian has to say. */
@@ -97,6 +99,7 @@ export function calculateNetPay(input: NetPayInput, options: { now?: Date } = {}
       ...common,
       payPeriod,
       skbbkStatus: input.skbbkStatus,
+      socsoContributedBefore55: input.socsoContributedBefore55,
       eisPayableBefore57: input.eisPayableBefore57,
     },
     options,

@@ -32,7 +32,7 @@ All amounts are in RM. "ee" is the employee share and "er" the employer share.
 | SOC-04 | Malaysian, 30, wages 8,000.00, covered | er 104.15, ee 29.75, SKBBK 44.65 | Row 65 (above 6,000) | Wage ceiling | ✅ |
 | SOC-05 | Non-Malaysian without PR, 30, wages 3,000.00, opted out | **Validation error**: foreign workers can't opt out of SKBBK | sources.md, SKBBK section | Input guard | ✅ |
 | SOC-06 | Malaysian, 30, wages 3,000.00, pay period **2026-05**, covered | er 51.65, ee 14.75, SKBBK **0** | Row 34 without the SKBBK column | Boundary month: deductions start with June 2026 payroll | ✅ |
-| SOC-07 | Non-Malaysian without PR, 30, wages 3,000.00, pay period 2026-11, covered | er 36.90, ee 0, SKBBK 22.15, EIS 0 / 0 | Row 34, second category; SKBBK column | Foreign workers: employment injury only (second category), SKBBK still mandatory, EIS exempt | ✅ confirmed by user, Oct 24, 2026 |
+| SOC-07 | Non-Malaysian without PR, 30, wages 3,000.00, pay period 2026-11, covered | er 51.65, ee 14.75, SKBBK 22.15, EIS 0 / 0 | Row 34, first category; SKBBK column | Foreign workers under 60 are in the first category (invalidity scheme from 1 Jul 2024), SKBBK still mandatory, EIS exempt | ✅ corrected Dec 9, 2026 from [PERKESO's foreign worker page](https://www.perkeso.gov.my/en/our-services/protection/foreign-worker.html): employer 1.75%, worker 0.5%. Was second category (er 36.90, ee 0) |
 
 ## EIS (Act 800 table, from 1 Oct 2024)
 
@@ -91,8 +91,8 @@ How the EPF cap runs through the year for MTD-01 and MTD-05:
 | NP-01 | Malaysian, 30, single (tax category 1), wages 5,000.00, pay period 2026-11, the same salary all year, SKBBK covered | **net 4,268.20** | EPF 550 + SOCSO 24.75 + SKBBK 37.15 + EIS 9.90 + MTD 110.00 | ✅ |
 | NP-02 | Same as NP-01, but opted out of SKBBK | **net 4,305.35** | EPF 550 + SOCSO 24.75 + EIS 9.90 + MTD 110.00 | ✅ |
 | NP-03 | Same as NP-01, but aged 62 | **net 4,828.70** | EPF 0 (Part E) + SOCSO 0 (second category) + SKBBK 37.15 + EIS 0 (60 and over) + MTD 134.15. Employer: EPF 200 + SOCSO 61.90 | **Over 60.** No EPF relief, so P is 51,000.00 (band 50,001–70,000, tax 1,610.00), and the same-salary months before it deducted 1,341.70 in total | ✅ |
-| NP-04 | Same as NP-01, but a foreign worker (non-Malaysian, EPF from 1 Aug 1998), `taxResident: true` | **net 4,738.85** | EPF 100 (Part F, 2%) + SOCSO 0 (second category) + SKBBK 37.15 + EIS 0 (not covered) + MTD 124.00. Employer: EPF 100 + SOCSO 61.90 | **Foreign worker.** EPF relief 1,200 for the year, P 49,800.00, tax 1,488.00. For a non-Malaysian, `taxResident` is required: it is never assumed | ✅ |
-| NP-05 | Same as NP-04, but `taxResident: false` | **net 3,362.85** | EPF 100 + SKBBK 37.15 + MTD 1,500.00 (30% of 5,000.00). Employer: EPF 100 + SOCSO 61.90 | **Non-resident foreign worker.** The flat rate makes MTD 9× the resident figure, which is why the input is required | ✅ |
+| NP-04 | Same as NP-01, but a foreign worker (non-Malaysian, EPF from 1 Aug 1998), `taxResident: true` | **net 4,714.10** | EPF 100 (Part F, 2%) + SOCSO 24.75 (first category) + SKBBK 37.15 + EIS 0 (not covered) + MTD 124.00. Employer: EPF 100 + SOCSO 86.65 | **Foreign worker.** EPF relief 1,200 for the year, P 49,800.00, tax 1,488.00. For a non-Malaysian, `taxResident` is required: it is never assumed | ✅ |
+| NP-05 | Same as NP-04, but `taxResident: false` | **net 3,338.10** | EPF 100 + SOCSO 24.75 + SKBBK 37.15 + MTD 1,500.00 (30% of 5,000.00). Employer: EPF 100 + SOCSO 86.65 | **Non-resident foreign worker.** The flat rate makes MTD 9× the resident figure, which is why the input is required | ✅ |
 
 ### Employer figures for net pay, worked by hand
 
@@ -100,8 +100,8 @@ These employer figures were worked from the tables in `data/`, not copied from t
 
 - **NP-02** (Malaysian, 30, wages 5,000.00, opted out of SKBBK). EPF Part A, row for 4,980.01 to 5,000.00: employer 650.00. SOCSO row 54 (4,900.01 to 5,000.00), first category: employer 86.65. EIS row 54: employer 9.90. SKBBK has no employer share in its table. Employer total 650.00 + 86.65 + 9.90 = **746.55**. Employer cost 5,000.00 + 746.55 = **5,746.55**.
 - **NP-03** (Malaysian, 62). EPF Part E, row 4,980.01 to 5,000.00: employer 200.00 (Part E is for 60 and over; the employee pays nothing). SOCSO row 54, second category: employer 61.90. EIS is not covered from 60, so 0.00. Employer total 200.00 + 61.90 + 0.00 = **261.90**. Employer cost 5,000.00 + 261.90 = **5,261.90**.
-- **NP-04** (non-Malaysian, EPF from 1 Aug 1998, tax resident). EPF Part F is a flat 2% of wages, with no table, and the employer's share is 2% of 5,000.00 = **100.00** (each share is rounded up to the next ringgit, and this one is exact). SOCSO row 54, second category: employer 61.90. EIS is not covered for foreign workers, so 0.00. Employer total 100.00 + 61.90 + 0.00 = **161.90**. Employer cost 5,000.00 + 161.90 = **5,161.90**.
-- **NP-05** (non-Malaysian, non-resident). The employer figures are the same as NP-04: EPF 100.00, SOCSO 61.90, EIS 0.00. Employer total **161.90**. Employer cost **5,161.90**.
+- **NP-04** (non-Malaysian, EPF from 1 Aug 1998, tax resident). EPF Part F is a flat 2% of wages, with no table, and the employer's share is 2% of 5,000.00 = **100.00** (each share is rounded up to the next ringgit, and this one is exact). SOCSO row 54, first category: employer 86.65 (corrected Dec 9, 2026; it was second category, 61.90). EIS is not covered for foreign workers, so 0.00. Employer total 100.00 + 86.65 + 0.00 = **186.65**. Employer cost 5,000.00 + 186.65 = **5,186.65**.
+- **NP-05** (non-Malaysian, non-resident). The employer figures are the same as NP-04: EPF 100.00, SOCSO 86.65, EIS 0.00. Employer total **186.65**. Employer cost **5,186.65**.
 
 The employee-side figures in the table above are unchanged, and the employer rows for NP-03 to NP-05 already matched the tables before this change.
 

@@ -291,16 +291,20 @@ async function runAgentRound(
   };
 }
 
-/** Runs one agent round, retrying it once; a second failure is rethrown to the case. */
-async function retryAgentRound<T>(attempt: () => Promise<T>): Promise<T> {
+/**
+ * Runs one agent round (or one Agents SDK run), retrying it once; a second failure is rethrown to
+ * the case.
+ */
+export async function retryAgentRound<T>(
+  attempt: () => Promise<T>,
+  what = "Agent round",
+): Promise<T> {
   for (let attemptNumber = 1; ; attemptNumber++) {
     try {
       return await attempt();
     } catch (error: unknown) {
       if (attemptNumber >= AGENT_MAX_ATTEMPTS) throw error;
-      console.error(
-        `Agent round failed (attempt ${attemptNumber}), retrying: ${describeError(error)}`,
-      );
+      console.error(`${what} failed (attempt ${attemptNumber}), retrying: ${describeError(error)}`);
     }
   }
 }

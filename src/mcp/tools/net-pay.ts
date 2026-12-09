@@ -2,9 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { calculateNetPay } from "../../core/net-pay.js";
 import { registeredWithEpfBefore1Aug1998 } from "./epf.js";
-import { mtdFields } from "./mtd.js";
+import { mtdFields, yearToDateUsed } from "./mtd.js";
 import { age, citizenship, monthlySalary, payPeriod, resultTail, run } from "./shared.js";
-import { eisPayableBefore57, skbbkStatus } from "./socso-eis.js";
+import { eisPayableBefore57, skbbkStatus, socsoContributedBefore55 } from "./socso-eis.js";
 
 const inputSchema = z.object({
   monthlySalary,
@@ -12,6 +12,7 @@ const inputSchema = z.object({
   citizenship,
   registeredWithEpfBefore1Aug1998,
   skbbkStatus,
+  socsoContributedBefore55,
   eisPayableBefore57,
   ...mtdFields,
   taxResident: mtdFields.taxResident.describe(
@@ -54,15 +55,7 @@ const outputSchema = z.object({
       taxResident: z.boolean(),
       taxCategory: z.number().nullable().describe("null for a non-resident."),
       children: z.number(),
-      mtdYearToDate: z
-        .object({
-          remuneration: z.number(),
-          epf: z.number(),
-          mtd: z.number(),
-          tp1Reliefs: z.number(),
-        })
-        .optional()
-        .describe("Residents only."),
+      mtdYearToDate: yearToDateUsed.describe("Residents only."),
     })
     .describe(
       "The rules each calculation used. Call calculate_epf, calculate_socso_eis or calculate_mtd for the full working.",

@@ -5,6 +5,11 @@ import { monthlySalary, payPeriod, resultTail, run } from "./shared.js";
 
 const rm = z.number().min(0).max(100_000_000);
 
+/** The year-to-date figures a resident's MTD used, in RM. Shared with calculate_net_pay. */
+export const yearToDateUsed = z
+  .object({ remuneration: z.number(), epf: z.number(), mtd: z.number(), tp1Reliefs: z.number() })
+  .optional();
+
 /** The MTD inputs other than salary and EPF, shared with calculate_net_pay. */
 export const mtdFields = {
   taxResident: z
@@ -67,10 +72,7 @@ const outputSchema = z.object({
   taxCategory: z.number().nullable().describe("null for a non-resident."),
   children: z.number(),
   mtd: z.number().describe("RM, deducted from pay."),
-  yearToDate: z
-    .object({ remuneration: z.number(), epf: z.number(), mtd: z.number(), tp1Reliefs: z.number() })
-    .optional()
-    .describe("The year-to-date figures used, in RM. Residents only."),
+  yearToDate: yearToDateUsed.describe("The year-to-date figures used, in RM. Residents only."),
   working: z
     .object({
       monthsRemaining: z.number().describe("n"),

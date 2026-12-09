@@ -10,6 +10,13 @@ export const skbbkStatus = z
     "SOCSO's 24-hour protection scheme (SKBBK, Lindung 24 Jam). Everyone is covered by default. Pass opted_out when the user says the employee has opted out, without judging whether the opt-out is allowed: the tool checks that and returns an error when it isn't. Defaults to covered.",
   );
 
+export const socsoContributedBefore55 = z
+  .boolean()
+  .optional()
+  .describe(
+    "Only matters for employees aged 55 to 59: false if they first joined SOCSO at 55 or older (no contributions were payable before 55), which puts them in the second category. Defaults to true.",
+  );
+
 export const eisPayableBefore57 = z
   .boolean()
   .optional()
@@ -22,6 +29,7 @@ const inputSchema = z.object({
   age,
   citizenship,
   skbbkStatus,
+  socsoContributedBefore55,
   eisPayableBefore57,
   payPeriod,
 });

@@ -1,5 +1,14 @@
-// Pure grading, canonicalization and scorecard formatting for the two-layer agent eval (ADR 0004).
+// Pure grading for the two-layer agent eval (ADR 0004): case loading, argument canonicalization,
+// the Layer 1 checks and the judge-response parser. Prose attribution lives in attribution.ts.
 import * as z from "zod";
+import {
+  AMOUNT_TOLERANCE,
+  type AmountParty,
+  type AttributedAmount,
+  attributeAmounts,
+  containsAnyRmAmount,
+  containsRmAmount,
+} from "./attribution.ts";
 import { hasDisclaimer } from "./disclaimer.ts";
 
 export type ToolName =
@@ -12,7 +21,6 @@ export const MIN_RUBRIC_SCORE = 1;
 export const MAX_RUBRIC_SCORE = 5;
 export const FAITHFUL_CITATION_FLOOR = 3;
 
-const AMOUNT_TOLERANCE = 1e-6;
 const EIS_AGE_MIN = 57;
 const EIS_AGE_MAX = 59;
 
@@ -228,7 +236,10 @@ export function canonicalizeArgs(
     typeof rawArgs.age === "number" && (rawArgs.age < EIS_AGE_MIN || rawArgs.age > EIS_AGE_MAX);
   const socsoExtra =
     tool === "calculate_socso_eis" || tool === "calculate_net_pay"
-      ? { skbbkStatus: rawArgs.skbbkStatus ?? "covered" }
+      ? {
+          skbbkStatus: rawArgs.skbbkStatus ?? "covered",
+          socsoContributedBefore55: rawArgs.socsoContributedBefore55 ?? true,
+        }
       : {};
   const socsoOmit =
     (tool === "calculate_socso_eis" || tool === "calculate_net_pay") && isEisAgeOutOfRange
@@ -278,8 +289,6 @@ export function matchesExpectedObject(actual: unknown, expected: Record<string, 
   }
   return true;
 }
-
-export type AmountParty = "employee" | "employer";
 
 export interface HeadlineAmount {
   readonly amount: number;
@@ -338,261 +347,6 @@ export function headlineAmounts(evalCase: EvalCase): HeadlineAmount[] {
   }
   if (evalCase.expectedTool === "calculate_mtd") return amountOf(expected.mtd, null);
   return netPayAmounts(expected);
-}
-
-const RM_PREFIXED_RE = /(?:RM|MYR)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d%]|\.\d)/gi;
-const DECIMAL_MONEY_RE = /(?<![.\d-])(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d%]|\.\d)/g;
-const ZERO_WORD_RE = /(?<!\bnot\s+)\b(?:nil|exempt(?:ed)?|zero|pays?\s+nothing)\b/i;
-
-/**
- * Checks whether a statutory RM figure appears in natural-language prose, matching RM-prefixed
- * (`RM550.00`, `RM 3,000`) or 2-decimal (`550.00`) amounts without matching ages, years or rates.
- */
-export function containsRmAmount(prose: string, amount: number): boolean {
-  for (const regex of [RM_PREFIXED_RE, DECIMAL_MONEY_RE]) {
-    for (const match of prose.matchAll(regex)) {
-      const token = match[0].replace(/^(?:RM|MYR)\s*/i, "").replaceAll(",", "");
-      if (Math.abs(Number(token) - amount) < AMOUNT_TOLERANCE) {
-        return true;
-      }
-    }
-  }
-  return amount === 0 && ZERO_WORD_RE.test(prose);
-}
-
-const PARTY_WORD_RE = /\b(employee|employer)s?\b/gi;
-const ZERO_WORD_GLOBAL_RE = /(?<!\bnot\s+)\b(?:nil|exempt(?:ed)?|zero|pays?\s+nothing)\b/gi;
-/**
- * Semicolons, clause commas and sentence ends split a line into attribution scopes. A comma inside
- * a number (`RM 3,000`) is followed by a digit, so it does not split. Nor does a comma before an
- * "each" clause, which refers back to the parties just named.
- */
-const SENTENCE_BREAK_RE = /;|,\s+(?!(?:with\s+)?each\b)(?=\D)|\.\s+(?=[A-Z])/;
-/** A line that introduces what follows: a Markdown heading, a line ending in a colon, or all bold. */
-const LABEL_LINE_RE = /^\s*#|:[\s*_]*$|^[\s\d.*_-]*\*\*[^*]+\*\*[\s*_]*$/;
-/** A line that is only a "Deductions" heading: deductions come off the employee's pay. */
-const DEDUCTIONS_HEADING_RE = /^[\s#*_-]*(?:\w+\s+)?deductions?[\s:*_#-]*$/i;
-
-interface Span {
-  readonly index: number;
-  readonly end: number;
-}
-
-interface AmountMention extends Span {
-  readonly kind: "amount";
-  readonly value: number;
-}
-
-interface PartyMention extends Span {
-  readonly kind: "party";
-  readonly party: AmountParty;
-}
-
-interface ScopeMentions {
-  readonly amounts: readonly AmountMention[];
-  readonly parties: readonly PartyMention[];
-}
-
-interface AttributedAmount {
-  readonly value: number;
-  /** Parties the amount is attributed to. Empty when the prose names no party for it. */
-  readonly parties: readonly AmountParty[];
-}
-
-function amountValueOf(token: string): number {
-  return Number(token.replace(/^(?:RM|MYR)\s*/i, "").replaceAll(",", ""));
-}
-
-function spanOf(match: RegExpExecArray): Span {
-  return { index: match.index, end: match.index + match[0].length };
-}
-
-function amountMentionsOf(scope: string): AmountMention[] {
-  const prefixed = [...scope.matchAll(RM_PREFIXED_RE)];
-  // A bare 2-decimal amount inside an RM-prefixed match is the same figure, so it is not counted twice.
-  const bare = [...scope.matchAll(DECIMAL_MONEY_RE)].filter((match) => {
-    const { index } = spanOf(match);
-    return !prefixed.some((p) => index >= spanOf(p).index && index < spanOf(p).end);
-  });
-  const numeric = [...prefixed, ...bare].map(
-    (match): AmountMention => ({
-      kind: "amount",
-      value: amountValueOf(match[0]),
-      ...spanOf(match),
-    }),
-  );
-  const zeros = [...scope.matchAll(ZERO_WORD_GLOBAL_RE)].map(
-    (match): AmountMention => ({ kind: "amount", value: 0, ...spanOf(match) }),
-  );
-  return [...numeric, ...zeros];
-}
-
-function partyMentionsOf(scope: string): PartyMention[] {
-  return [...scope.matchAll(PARTY_WORD_RE)].map(
-    (match): PartyMention => ({
-      kind: "party",
-      party: match[1]?.toLowerCase() === "employer" ? "employer" : "employee",
-      ...spanOf(match),
-    }),
-  );
-}
-
-/** Characters between two spans, or 0 when they touch. */
-function gapBetween(a: Span, b: Span): number {
-  return a.index >= b.end ? a.index - b.end : Math.max(0, b.index - a.end);
-}
-
-/** The party of the party word nearest this amount in its scope; the earlier word wins a tie. */
-function nearestParty(amount: AmountMention, parties: readonly PartyMention[]): AmountParty {
-  return parties.reduce((best, party) =>
-    gapBetween(amount, party) < gapBetween(amount, best) ? party : best,
-  ).party;
-}
-
-/**
- * Parties for one amount. A scope that names no party inherits the last party named before it,
- * which covers an answer that lists figures under an "Employee Deductions" heading. A scope with
- * one amount that names both parties means both pay it. Otherwise the nearest party word wins, so
- * "employer RM330 and employee RM390" attributes RM330 to the employer.
- */
-function partiesFor(
-  scope: ScopeMentions,
-  amount: AmountMention,
-  lastParty: AmountParty | null,
-): readonly AmountParty[] {
-  if (scope.parties.length === 0) return lastParty === null ? [] : [lastParty];
-  const namedParties = new Set(scope.parties.map((party) => party.party));
-  if (scope.amounts.length === 1 && namedParties.size === 2) return ["employee", "employer"];
-  return [nearestParty(amount, scope.parties)];
-}
-
-/**
- * Splits a scope at "and" when every part has an amount and a party of its own, so "RM 5.90 from
- * the employee and RM 5.90 from the employer" gives each amount the party in its own part. A part
- * with no amount ("both employee and employer pay RM 5.90") keeps the scope whole. So does a part
- * with no party ("RM 14.75 and RM 22.15 are deducted from the employee"): the one party named
- * covers every amount.
- */
-function splitAtAnd(scope: string): string[] {
-  const parts = scope.split(/\s+and\s+/i);
-  if (parts.length < 2) return [scope];
-  const hasOwnAmountAndParty = (part: string): boolean =>
-    amountMentionsOf(part).length > 0 && partyMentionsOf(part).length > 0;
-  return parts.every(hasOwnAmountAndParty) ? parts : [scope];
-}
-
-interface AttributionState {
-  readonly lastParty: AmountParty | null;
-  readonly attributed: readonly AttributedAmount[];
-}
-
-/**
- * Attributes one line's amounts. The party carries between scopes within the line. It carries to
- * later lines only from a label with no amount, so a note on one figure ("employer pays") or a
- * rule quoted under it does not relabel the figures listed after it.
- */
-function attributeLine(state: AttributionState, line: string): AttributionState {
-  const scopes: ScopeMentions[] = line
-    .split(SENTENCE_BREAK_RE)
-    .flatMap(splitAtAnd)
-    .map((scope) => ({
-      amounts: amountMentionsOf(scope),
-      parties: partyMentionsOf(scope),
-    }));
-  const withinLine = scopes.reduce<AttributionState>(
-    (current, scope) => ({
-      lastParty: scope.parties.at(-1)?.party ?? current.lastParty,
-      attributed: [
-        ...current.attributed,
-        ...scope.amounts.map((amount) => ({
-          value: amount.value,
-          parties: partiesFor(scope, amount, current.lastParty),
-        })),
-      ],
-    }),
-    { lastParty: state.lastParty, attributed: [] },
-  );
-  return {
-    lastParty: carriedParty(state.lastParty, line, scopes, withinLine),
-    attributed: [...state.attributed, ...withinLine.attributed],
-  };
-}
-
-function carriedParty(
-  previous: AmountParty | null,
-  line: string,
-  scopes: readonly ScopeMentions[],
-  withinLine: AttributionState,
-): AmountParty | null {
-  if (withinLine.attributed.length > 0 || !LABEL_LINE_RE.test(line)) return previous;
-  if (scopes.some((scope) => scope.parties.length > 0)) return withinLine.lastParty;
-  return DEDUCTIONS_HEADING_RE.test(line) ? "employee" : previous;
-}
-
-/** A Markdown table row, and the separator row under a table's header. */
-const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
-const TABLE_SEPARATOR_RE = /^\s*\|[\s:|-]+\|\s*$/;
-/** A header cell that names a party column: "Employee", "**Employer**", "Employee (RM)". */
-const PARTY_COLUMN_RE = /^[\s*_]*(employee|employer)s?\b/i;
-
-type PartyColumns = readonly (AmountParty | null)[];
-
-interface TableAttributionState extends AttributionState {
-  /** Party of each column of the table being read, or null outside a table with party columns. */
-  readonly columns: PartyColumns | null;
-}
-
-function tableCells(line: string): string[] {
-  return line.trim().slice(1, -1).split("|");
-}
-
-/** The party each header cell names, or null when the row is not a header with a party column. */
-function partyColumnsOf(line: string): PartyColumns | null {
-  if (amountMentionsOf(line).length > 0) return null;
-  const columns = tableCells(line).map((cell): AmountParty | null => {
-    const party = PARTY_COLUMN_RE.exec(cell)?.[1]?.toLowerCase();
-    return party === "employee" || party === "employer" ? party : null;
-  });
-  return columns.some((party) => party !== null) ? columns : null;
-}
-
-/**
- * Attributes a row under Employee/Employer columns: an amount belongs to its column's party. A cell
- * outside the party columns, such as the row label, is read as prose of its own.
- */
-function attributeTableRow(
-  state: TableAttributionState,
-  line: string,
-  columns: PartyColumns,
-): TableAttributionState {
-  const rowAmounts = tableCells(line).flatMap((cell, index): AttributedAmount[] => {
-    const party = columns[index] ?? null;
-    if (party === null)
-      return [...attributeLine({ lastParty: null, attributed: [] }, cell).attributed];
-    return amountMentionsOf(cell).map((amount) => ({ value: amount.value, parties: [party] }));
-  });
-  return { ...state, attributed: [...state.attributed, ...rowAmounts] };
-}
-
-function attributeLineOrRow(state: TableAttributionState, line: string): TableAttributionState {
-  if (!TABLE_ROW_RE.test(line)) return { ...attributeLine(state, line), columns: null };
-  if (TABLE_SEPARATOR_RE.test(line)) return state;
-  const header = partyColumnsOf(line);
-  if (header !== null) return { ...state, columns: header };
-  if (state.columns !== null) return attributeTableRow(state, line, state.columns);
-  return { ...attributeLine(state, line), columns: null };
-}
-
-/**
- * Attributes each RM amount in the prose to one or more parties, line by line. In a Markdown table
- * whose header names Employee and Employer columns, each amount belongs to its column's party.
- */
-function attributeAmounts(prose: string): readonly AttributedAmount[] {
-  return prose.split("\n").reduce<TableAttributionState>(attributeLineOrRow, {
-    lastParty: null,
-    attributed: [],
-    columns: null,
-  }).attributed;
 }
 
 function isHeadlineAmountFound(
@@ -753,10 +507,6 @@ interface ProseCheck {
   readonly hasValidProse: boolean;
   readonly missingAmounts: readonly number[];
   readonly failureReasons: readonly string[];
-}
-
-function containsAnyRmAmount(prose: string): boolean {
-  return [RM_PREFIXED_RE, DECIMAL_MONEY_RE].some((regex) => prose.match(regex) !== null);
 }
 
 function checkRefusalProse(

@@ -1,6 +1,5 @@
+import { PAY_PERIOD } from "../tables/index.js";
 import { PayrollInputError } from "./errors.js";
-
-const PAY_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const MALAYSIA_MONTH = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kuala_Lumpur",

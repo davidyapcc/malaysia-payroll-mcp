@@ -45,6 +45,7 @@ describe("tools/list", () => {
       "age",
       "citizenship",
       "skbbkStatus",
+      "socsoContributedBefore55",
       "eisPayableBefore57",
       "payPeriod",
     ]);
