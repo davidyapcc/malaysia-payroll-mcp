@@ -33,6 +33,13 @@ The run went to the fallback because OpenAI returned 429. Results: Layer 1 30/34
 - **Four correct answers failed Layer 1 (SOC-06, NP-02, NP-03, NP-04) because of the grader.** Haiku put the figures in Markdown tables with Employee and Employer columns. The party-attribution check read each line on its own, so a row like `| EPF | RM 550.00 | RM 650.00 |` named no party. The check now reads a table's party columns. A table with its columns swapped still fails. These answers are kept as test fixtures.
 - **SOC-05 failed because Haiku answered from its own knowledge.** It knew foreign workers can't opt out of SKBBK, so it called the tool with `covered` instead of passing the user's `opted_out`. The explanation it gave was right, but the refusal came from the model, not the tool, and a model's own idea of a statutory rule is exactly what this eval guards against. The agent prompt now says to pass the user's stated inputs as given and explain any error the tools return. This applies to every model. The case stays strict.
 
+## Second live run (same settings, with both fixes)
+
+Layer 1 34/34 standard cases, rubric mean 4.58, all 6 controls caught, 0 errors. Two failures were left:
+
+- **SOC-05 failed because of the grader.** Haiku now sent the opt-out, got the tool's refusal and explained it ("PERKESO doesn't allow foreign workers to opt out"). The judge scored it 5/5/5. The deterministic refusal check didn't know "doesn't allow" or "does not permit", so it now accepts them.
+- **LHDN-EX2 failed because of the model, and that failure stands.** Haiku said Category 3 includes relief for a working spouse, and the tool says it doesn't. The judge flagged it as a hallucinated citation, which is what the gate is for.
+
 ## Consequences
 
 - The thresholds were tuned on `gpt-4o`. If a later Haiku run misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token). If Haiku fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay.

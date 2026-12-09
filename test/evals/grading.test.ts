@@ -300,6 +300,25 @@ describe("Layer 1: argument canonicalization and number matching", () => {
     );
     expect(soc05NotAvailableAlt.hasValidProse).toBe(true);
 
+    for (const prose of [
+      "PERKESO doesn't allow foreign workers to opt out.",
+      "The Act does not permit opting out for foreign workers.",
+    ]) {
+      const negatedAllow = evaluateLayer1(
+        soc05,
+        [
+          {
+            name: "calculate_socso_eis",
+            arguments: soc05.expectedInput,
+            isError: true,
+            textContent: "Foreign workers can't opt out of SKBBK",
+          },
+        ],
+        prose,
+      );
+      expect(negatedAllow.hasValidProse, prose).toBe(true);
+    }
+
     const soc05AvailableOptOut = evaluateLayer1(
       soc05,
       [

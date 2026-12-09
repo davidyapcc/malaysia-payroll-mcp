@@ -103,6 +103,34 @@ describe("party attribution in Markdown tables", () => {
     expect(grade("SOC-06", table).hasValidProse).toBe(false);
   });
 
+  it("accepts the live SOC-05 answer, which says PERKESO doesn't allow the opt-out", () => {
+    const soc05 = evalCase("SOC-05");
+    const result = evaluateLayer1(
+      soc05,
+      [
+        {
+          name: "calculate_socso_eis",
+          arguments: soc05.expectedInput,
+          isError: true,
+          textContent:
+            "Foreign workers can't opt out of SKBBK: the opt-out is for local employees only.",
+        },
+        {
+          name: "calculate_socso_eis",
+          arguments: { ...soc05.expectedInput, skbbkStatus: "covered" },
+          isError: false,
+          textContent: "{}",
+          structuredContent: {},
+        },
+      ],
+      answer("SOC-05"),
+    );
+    expect(result.failureReasons).not.toContain(
+      "Final answer did not clearly explain the statutory refusal.",
+    );
+    expect(result.hasValidProse).toBe(true);
+  });
+
   it("keeps reading tables with parties as rows through the prose rules", () => {
     const table = [
       "| Party | SOCSO | SKBBK |",
