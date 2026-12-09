@@ -6,6 +6,7 @@ import {
   type RateLimiter,
   type RequestLog,
   siteRoute,
+  withIpRateLimit,
   withRequestLog,
 } from "../../src/http/handler.js";
 import { createServer, SERVER_NAME } from "../../src/mcp/server.js";
@@ -222,6 +223,47 @@ describe("remote HTTP handler", () => {
 
     expect(request.bodyUsed).toBe(false);
     expect(logs[0]?.rpcMethod).toBeUndefined();
+  });
+
+  it("limits the listed requests per IP and lets every other request through", async () => {
+    const keys: string[] = [];
+    const limiter: RateLimiter = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: false };
+      },
+    };
+    const handler = withIpRateLimit(
+      async () => new Response("served"),
+      limiter,
+      new Set(["GET /authorize", "POST /oauth/register"]),
+    );
+    const from = { headers: { "cf-connecting-ip": "203.0.113.7" } };
+
+    const consent = await handler(new Request(`${BASE}/authorize?client_id=x`, from));
+    const register = await handler(new Request(`${BASE}/oauth/register`, { method: "POST" }));
+    const approval = await handler(new Request(`${BASE}/authorize`, { method: "POST", ...from }));
+    const health = await handler(new Request(`${BASE}/health`, from));
+
+    expect(consent.status).toBe(429);
+    expect(consent.headers.get("retry-after")).toBe("60");
+    expect(register.status).toBe(429);
+    expect(await approval.text()).toBe("served");
+    expect(await health.text()).toBe("served");
+    expect(keys).toEqual(["ip:203.0.113.7", "ip:unknown"]);
+  });
+
+  it("lets a listed request through while its IP is under the limit, or with no limiter", async () => {
+    const listed = new Set(["GET /authorize"]);
+    const under = withIpRateLimit(
+      async () => new Response("served"),
+      { limit: async () => ({ success: true }) },
+      listed,
+    );
+    const unlimited = withIpRateLimit(async () => new Response("served"), undefined, listed);
+
+    expect(await (await under(new Request(`${BASE}/authorize`))).text()).toBe("served");
+    expect(await (await unlimited(new Request(`${BASE}/authorize`))).text()).toBe("served");
   });
 
   it("describes itself at / and reports health", async () => {

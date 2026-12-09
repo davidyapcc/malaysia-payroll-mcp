@@ -32,7 +32,6 @@ export interface OAuthPagesApi {
   approveConsent(
     request: Request,
     handle: string,
-    options?: { scope?: string[] },
   ): Promise<{ request: AuthRequest; headers: Headers }>;
   denyConsent(request: Request, handle: string): Promise<{ headers: Headers }>;
   beginUpstream(
@@ -111,11 +110,8 @@ export function consentPage(
     ? `Published by <strong>${escapeHtml(details.clientDomain)}</strong>.`
     : "This app registered itself, so its name is not verified.";
   const scopes = details.scope
-    .map(
-      (scope) =>
-        `<label><input type="checkbox" name="scope" value="${escapeHtml(scope)}" checked> ${escapeHtml(SCOPE_DESCRIPTIONS[scope] ?? scope)}</label>`,
-    )
-    .join("<br>");
+    .map((scope) => `<li>${escapeHtml(SCOPE_DESCRIPTIONS[scope] ?? scope)}</li>`)
+    .join("");
   const loopback = details.redirectIsLoopback
     ? `<p class="warn"><strong>This sends access to an app on your computer.</strong> Continue only if you just started signing in from it.</p>`
     : "";
@@ -127,7 +123,7 @@ ${loopback}
 <p>You'll sign in with GitHub next. This server keeps only your GitHub user ID and login, never your GitHub token, and never what you send to the calculators.</p>
 <form method="post">
 <input type="hidden" name="handle" value="${escapeHtml(handle)}">
-<p>${scopes}</p>
+<p>It will be able to:</p><ul>${scopes}</ul>
 <p><button name="decision" value="approve">Allow</button> <button name="decision" value="deny">Deny</button></p>
 </form>`,
     200,
@@ -235,15 +231,14 @@ export async function authPages(
     }
 
     if (url.pathname === "/authorize" && request.method === "POST") {
-      const form = await request.formData();
+      const form = await request.formData().catch(() => undefined);
+      if (!form) return errorPage("The consent form was not sent as a form.", 400);
       const handle = String(form.get("handle") ?? "");
       if (form.get("decision") !== "approve") {
         const denied = await oauth.denyConsent(request, handle);
         return new Response(null, { status: 302, headers: denied.headers });
       }
-      const approved = await oauth.approveConsent(request, handle, {
-        scope: form.getAll("scope").map(String),
-      });
+      const approved = await oauth.approveConsent(request, handle);
       const verifier = randomVerifier();
       const upstream = await oauth.beginUpstream(approved.request, {
         data: { verifier },
@@ -267,7 +262,9 @@ export async function authPages(
         resumed.headers.set("location", options.errorRedirect(resumed.request, "access_denied"));
         return new Response(null, { status: 302, headers: resumed.headers });
       }
-      const user = await githubUser(code, resumed.data.verifier, callbackUrl, options);
+      const user = await githubUser(code, resumed.data.verifier, callbackUrl, options).catch(
+        () => undefined, // GitHub couldn't be reached: reported to the client just below
+      );
       if (!user) {
         resumed.headers.set(
           "location",

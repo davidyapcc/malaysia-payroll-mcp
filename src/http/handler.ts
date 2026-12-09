@@ -105,6 +105,29 @@ async function describeRpc(copy: Request): Promise<Pick<RequestLog, "rpcMethod" 
   }
 }
 
+function tooManyRequests(): Response {
+  return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60" });
+}
+
+/**
+ * Limits, per IP, the requests named in `limited` (as "METHOD /path"): the ones that make the OAuth
+ * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
+ * daily quota, because the limiter's longest window is a minute (ADR 0008).
+ */
+export function withIpRateLimit(
+  inner: Fetch,
+  rateLimiter: RateLimiter | undefined,
+  limited: ReadonlySet<string>,
+): Fetch {
+  return async (request) => {
+    if (rateLimiter && limited.has(`${request.method} ${new URL(request.url).pathname}`)) {
+      const key = `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+      if (!(await rateLimiter.limit({ key })).success) return tooManyRequests();
+    }
+    return inner(request);
+  };
+}
+
 function isMcpPost(request: Request): boolean {
   return request.method === "POST" && new URL(request.url).pathname === MCP_PATH;
 }
@@ -155,9 +178,7 @@ export function createMcpRoute(
   const mcp = createMcpHandler(factory);
   return async (request, callerKey) => {
     if (options.rateLimiter && !(await options.rateLimiter.limit({ key: callerKey })).success) {
-      return json({ error: "Too many requests. Try again in a minute." }, 429, {
-        "retry-after": "60",
-      });
+      return tooManyRequests();
     }
     return mcp.fetch(request);
   };

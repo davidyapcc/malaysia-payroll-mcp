@@ -1,14 +1,17 @@
 import OAuthProvider, {
   authorizationErrorRedirect,
   insufficientScope,
+  type OAuthHelpers,
   type OAuthResourceAuth,
 } from "@cloudflare/workers-oauth-provider";
-import { authPages, type OAuthPagesApi, protectMcp, SCOPE } from "../http/auth.js";
+import { authPages, protectMcp, SCOPE } from "../http/auth.js";
 import {
   createMcpRoute,
+  type Fetch,
   MCP_PATH,
   type RateLimiter,
   siteRoute,
+  withIpRateLimit,
   withRequestLog,
 } from "../http/handler.js";
 import { createServer } from "../mcp/server.js";
@@ -17,11 +20,23 @@ import { createServer } from "../mcp/server.js";
 interface Env {
   OAUTH_KV: KVNamespace;
   RATE_LIMITER?: RateLimiter;
+  SIGN_IN_LIMITER?: RateLimiter;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
-  /** Added by OAuthProvider for the default handler. */
-  OAUTH_PROVIDER: OAuthPagesApi;
+  /**
+   * Added by OAuthProvider for the default handler. Typed as the library's own helpers, so passing
+   * it to authPages makes the compiler check them against the subset src/http/auth.ts describes.
+   */
+  OAUTH_PROVIDER: OAuthHelpers;
 }
+
+const AUTHORIZE_PATH = "/authorize";
+const REGISTER_PATH = "/oauth/register";
+/** The requests that write to KV before anyone has signed in: a consent page, a client registration. */
+const SIGN_IN_WRITES: ReadonlySet<string> = new Set([
+  `GET ${AUTHORIZE_PATH}`,
+  `POST ${REGISTER_PATH}`,
+]);
 
 /**
  * Cloudflare Worker entry (ADR 0007, ADR 0008). OAuthProvider is both the authorization server and
@@ -57,9 +72,9 @@ function providerFor(origin: string): OAuthProvider<Env> {
           return page ?? siteRoute(request);
         },
       },
-      authorizeEndpoint: "/authorize",
+      authorizeEndpoint: AUTHORIZE_PATH,
       tokenEndpoint: "/oauth/token",
-      clientRegistrationEndpoint: "/oauth/register",
+      clientRegistrationEndpoint: REGISTER_PATH,
       scopesSupported: [SCOPE],
       requiredScopes: [SCOPE],
       resourceMetadata: {
@@ -77,8 +92,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return withRequestLog((req) => providerFor(new URL(req.url).origin).fetch(req, env, ctx))(
-      request,
-    );
+    const serve: Fetch = (req) => providerFor(new URL(req.url).origin).fetch(req, env, ctx);
+    return withRequestLog(withIpRateLimit(serve, env.SIGN_IN_LIMITER, SIGN_IN_WRITES))(request);
   },
 };

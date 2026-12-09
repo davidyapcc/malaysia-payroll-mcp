@@ -145,6 +145,7 @@ describe("authorization pages", () => {
     expect(html).toContain("Published by <strong>client.example</strong>");
     expect(html).toContain('name="handle" value="handle-1"');
     expect(html).toContain("Run the payroll calculators");
+    expect(html).not.toContain("checkbox");
     expect(html).not.toContain("an app on your computer");
     expect(calls.describeConsent).toEqual([authRequest]);
   });
@@ -165,7 +166,8 @@ describe("authorization pages", () => {
     expect(html).toContain("&#60;script&#62;");
     expect(html).toContain("an app on your computer");
     expect(html).toContain("its name is not verified");
-    expect(html).toContain('value="other&#34;scope"');
+    expect(html).toContain("other&#34;scope");
+    expect(html).not.toContain('other"scope');
   });
 
   it("sends a denial back to the client", async () => {
@@ -181,10 +183,10 @@ describe("authorization pages", () => {
     expect(calls.denyConsent?.[1]).toBe("handle-1");
   });
 
-  it("on approval, starts GitHub sign-in with PKCE and the approved scopes", async () => {
+  it("on approval, starts GitHub sign-in with PKCE, granting what the client asked for", async () => {
     const { oauth, calls } = fakeOAuth();
     const response = await authPages(
-      consentPost({ handle: "handle-1", decision: "approve", scope: [SCOPE] }),
+      consentPost({ handle: "handle-1", decision: "approve" }),
       oauth,
       options(),
     );
@@ -192,7 +194,7 @@ describe("authorization pages", () => {
     expect(response?.status).toBe(302);
     expect(response?.headers.get("x-upstream")).toBe("1");
     expect(calls.approveConsent?.[1]).toBe("handle-1");
-    expect(calls.approveConsent?.[2]).toEqual({ scope: [SCOPE] });
+    expect(calls.approveConsent).toHaveLength(2);
 
     const [, upstreamOptions] = calls.beginUpstream as [
       AuthRequest,
@@ -209,6 +211,40 @@ describe("authorization pages", () => {
       code_challenge_method: "S256",
       allow_signup: "false",
     });
+  });
+
+  it("answers 400 to a post that isn't a form, without asking the library", async () => {
+    const { oauth, calls } = fakeOAuth();
+    const response = await authPages(
+      new Request(`${ORIGIN}/authorize`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+      oauth,
+      options(),
+    );
+
+    expect(response?.status).toBe(400);
+    expect(await response?.text()).toContain("Sign-in failed");
+    expect(calls.approveConsent).toBeUndefined();
+    expect(calls.denyConsent).toBeUndefined();
+  });
+
+  it("tells the client when GitHub can't be reached", async () => {
+    const { oauth, calls } = fakeOAuth();
+    const unreachable = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    const response = await authPages(
+      new Request(`${ORIGIN}/callback?code=gh-code&state=upstream-state`),
+      oauth,
+      options({ fetch: unreachable }),
+    );
+
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get("location")).toContain("error=server_error");
+    expect(calls.completeAuthorization).toBeUndefined();
   });
 
   it("treats a post with no handle as an empty one, for the library to reject", async () => {
