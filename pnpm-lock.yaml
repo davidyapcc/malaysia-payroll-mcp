@@ -166,9 +166,6 @@ importers:
 
   .:
     dependencies:
-      '@cloudflare/workers-oauth-provider':
-        specifier: ^1.4.0
-        version: 1.4.0
       '@modelcontextprotocol/server':
         specifier: ^2.4.0
         version: 2.4.0
@@ -182,6 +179,9 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.4
         version: 2.6.9
+      '@cloudflare/workers-oauth-provider':
+        specifier: 1.4.0
+        version: 1.4.0
       '@cloudflare/workers-types':
         specifier: ^5.20261207.1
         version: 5.20261207.1
