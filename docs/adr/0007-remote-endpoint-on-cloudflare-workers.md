@@ -17,6 +17,6 @@ So `src/entry/worker.ts` serves the same `createServer` factory from a Cloudflar
 
 ## Consequences
 
-- CI bundles the Worker on every PR (`pnpm build:worker`, `wrangler deploy --dry-run`), so a change that breaks the Workers runtime build fails before release. Deploying is manual for now: `pnpm deploy:worker` after `wrangler login`.
+- CI bundles the Worker on every PR (`pnpm build:worker`, `wrangler deploy --dry-run`), so a change that breaks the Workers runtime build fails before release. `.github/workflows/deploy-worker.yml` deploys on pushes to `main` that change `src/`, `wrangler.jsonc` or dependencies, and on demand. It runs `pnpm check` first, and it skips itself until the repository has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. `pnpm deploy:worker` after `wrangler login` deploys by hand.
 - The npm package is unchanged for stdio users: `src/entry/worker.ts` is left out of `dist/`, and `wrangler` is a dev dependency.
 - `server.json` gets a `remotes` entry, and the README a connector URL, only once the endpoint is deployed.

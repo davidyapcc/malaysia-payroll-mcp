@@ -4,7 +4,7 @@ Status: design decided Oct 24, 2026, after an architecture review; partly built.
 
 The goal is statutory payroll numbers an agent can rely on: correct, traceable to an official source, and tested. Where goals conflict, choose what someone can see and verify: tests, provenance and a citation behind every number.
 
-**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the remote Worker entry point (ADR 0007), the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including OAuth on the hosted endpoint and deploying it from CI.
+**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the remote Worker entry point (ADR 0007), the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including OAuth on the hosted endpoint.
 
 ## Repository layout
 
