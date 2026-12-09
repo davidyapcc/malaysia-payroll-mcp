@@ -3,12 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAgentImplementation, resolveEvalAgent } from "./agents-sdk.ts";
 import type { SeededControl } from "./controls.ts";
-import {
-  describeProvider,
-  probeProvider,
-  resolveFallbackProvider,
-  trackProvider,
-} from "./fallback.ts";
+import { describeProvider, probeProvider, resolveFallbackProvider } from "./fallback.ts";
 import type { EvalCase } from "./grading.ts";
 import { type ResolvedProvider, resolveProvider } from "./providers.ts";
 import {
@@ -56,25 +51,7 @@ export async function runCli(
       ...(note !== undefined ? { note } : {}),
     });
 
-  let ran = primary;
-  let scorecard: Scorecard;
-  const unavailable = fallback === undefined ? undefined : await probeProvider(primary);
-  if (fallback !== undefined && unavailable !== undefined) {
-    ran = fallback;
-    scorecard = await runOn(fallback, fallbackNote(primary, fallback, unavailable));
-  } else {
-    const tracked = trackProvider(primary);
-    scorecard = await runOn(tracked.provider);
-    const failedMidRun = tracked.unavailableError();
-    const hadErrors = scorecard.agentErrors + scorecard.judgeErrors > 0;
-    // Only an outage reruns the suite. A weak score on a healthy provider stays a failure, so the
-    // fallback can't be used to shop for a model that passes.
-    if (fallback !== undefined && hadErrors && failedMidRun !== undefined) {
-      console.error(`Primary provider failed mid-run, rerunning on the fallback: ${failedMidRun}`);
-      ran = fallback;
-      scorecard = await runOn(fallback, fallbackNote(primary, fallback, failedMidRun));
-    }
-  }
+  const { ran, scorecard } = await runWithFallback(primary, fallback, runOn);
 
   const { jsonPath, markdownPath } = writeScorecardFiles(
     scorecard,
@@ -99,6 +76,34 @@ export async function runCli(
 
 function withAgent(agent: EvalAgent | undefined): { readonly agent?: EvalAgent } {
   return agent !== undefined ? { agent } : {};
+}
+
+/**
+ * Runs the suite on the primary, or on the fallback when the primary is unavailable: before the
+ * run, or after a run that ended with agent or judge errors. Only a failed probe moves the run. A
+ * weak score, or errors on a primary that still answers its probe, stays a failure, so the fallback
+ * can't be used to shop for a model that passes.
+ */
+async function runWithFallback(
+  primary: ResolvedProvider,
+  fallback: ResolvedProvider | undefined,
+  runOn: (provider: ResolvedProvider, note?: string) => Promise<Scorecard>,
+): Promise<{ readonly ran: ResolvedProvider; readonly scorecard: Scorecard }> {
+  if (fallback === undefined) return { ran: primary, scorecard: await runOn(primary) };
+  const onFallback = async (reason: string) => ({
+    ran: fallback,
+    scorecard: await runOn(fallback, fallbackNote(primary, fallback, reason)),
+  });
+
+  const unavailable = await probeProvider(primary);
+  if (unavailable !== undefined) return onFallback(unavailable);
+
+  const scorecard = await runOn(primary);
+  const hadErrors = scorecard.agentErrors + scorecard.judgeErrors > 0;
+  const failedMidRun = hadErrors ? await probeProvider(primary) : undefined;
+  if (failedMidRun === undefined) return { ran: primary, scorecard };
+  console.error(`Primary provider failed mid-run, rerunning on the fallback: ${failedMidRun}`);
+  return onFallback(failedMidRun);
 }
 
 function fallbackNote(

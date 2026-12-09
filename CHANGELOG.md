@@ -12,6 +12,10 @@ No tool results changed.
 - Agent eval: a run-level provider fallback (`EVAL_FALLBACK_PROVIDER`). CI falls back from OpenAI to Claude when OpenAI is unavailable, for the whole run (ADR 0009).
 - Agent eval: the default Anthropic model is now `claude-haiku-5-5`, sent with `low` effort and thinking headroom (`EVAL_ANTHROPIC_EFFORT`).
 
+### Changed
+
+- The `skbbkStatus` field description now tells the agent to pass `opted_out` when the user says so and let the tool decide whether the opt-out is allowed. It used to state the rule, which led a model to send `covered` and answer from its own knowledge (ADR 0009).
+
 ## 0.3.0 (2026-11-22)
 
 No tool results changed: every number the server returns is the same as in 0.2.0.

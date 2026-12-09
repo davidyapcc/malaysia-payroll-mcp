@@ -5,58 +5,24 @@ import {
   httpStatusOf,
   isUnavailableStatus,
   type LlmClient,
-  type MessagesCreateParams,
-  type MessagesResponseLike,
   type ProviderName,
   parseProviderName,
   type ResolvedProvider,
   resolveProvider,
 } from "./providers.ts";
 
-/** A client that remembers whether any call failed because its provider was unavailable. */
-export interface TrackedClient extends LlmClient {
-  readonly unavailableError: () => string | undefined;
-}
-
-export function trackAvailability(client: LlmClient): TrackedClient {
-  let unavailableError: string | undefined;
-  return {
-    unavailableError: () => unavailableError,
-    messages: {
-      async create(params: MessagesCreateParams): Promise<MessagesResponseLike> {
-        try {
-          return await client.messages.create(params);
-        } catch (error: unknown) {
-          if (isUnavailableStatus(httpStatusOf(error))) {
-            unavailableError ??= error instanceof Error ? error.message : String(error);
-          }
-          throw error;
-        }
-      },
-    },
-  };
-}
-
-/** Wraps both clients of a provider, sharing one tracker when agent and judge share a client. */
-export function trackProvider(provider: ResolvedProvider): {
-  readonly provider: ResolvedProvider;
-  readonly unavailableError: () => string | undefined;
-} {
-  const client = trackAvailability(provider.client);
-  const judgeClient =
-    provider.judgeClient === provider.client ? client : trackAvailability(provider.judgeClient);
-  return {
-    provider: { ...provider, client, judgeClient },
-    unavailableError: () => client.unavailableError() ?? judgeClient.unavailableError(),
-  };
-}
-
 const PROBE_MAX_TOKENS = 16;
 
+/** No HTTP answer at all: fetch rejects with a TypeError that carries the network error as its cause. */
+function isConnectionFailure(error: unknown): boolean {
+  return error instanceof TypeError && error.cause !== undefined;
+}
+
 /**
- * Sends one tiny request to each of the provider's models. Returns why the provider is unavailable,
- * or undefined when both answered. Any other error (a bad model name, say) is a configuration bug,
- * so it is thrown rather than hidden behind the fallback.
+ * Sends one tiny request to each of the provider's models. Returns why the provider is unavailable
+ * (an unavailable HTTP status, or no connection), or undefined when both answered. Any other error
+ * (a bad model name, say) is a configuration bug, so it is thrown rather than hidden behind the
+ * fallback.
  */
 export async function probeProvider(provider: ResolvedProvider): Promise<string | undefined> {
   const targets: readonly { readonly client: LlmClient; readonly model: string }[] = [
@@ -75,7 +41,7 @@ export async function probeProvider(provider: ResolvedProvider): Promise<string 
         messages: [{ role: "user", content: "ping" }],
       });
     } catch (error: unknown) {
-      if (!isUnavailableStatus(httpStatusOf(error))) throw error;
+      if (!isUnavailableStatus(httpStatusOf(error)) && !isConnectionFailure(error)) throw error;
       return `${model}: ${error instanceof Error ? error.message : String(error)}`;
     }
   }

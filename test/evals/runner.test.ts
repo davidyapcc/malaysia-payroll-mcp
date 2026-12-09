@@ -439,19 +439,39 @@ describe("runCli provider fallback", () => {
     );
   });
 
-  it("reruns on the fallback when the primary becomes unavailable mid-run", async () => {
+  it("reruns on the fallback when the primary fails a second probe after a run with errors", async () => {
     const evalCase = firstCase();
     const scripted = createScriptedOpenAiFetch([evalCase], loadSeededControls());
+    let probes = 0;
     const fetchFn: typeof fetch = async (input, init) => {
       if (!String(input).startsWith("https://api.openai.com")) return scripted(input, init);
-      return isProbe(init) ? PING_OK.clone() : new Response("spend limit", { status: 429 });
+      return isProbe(init) && ++probes === 1
+        ? PING_OK.clone()
+        : new Response("spend limit", { status: 429 });
     };
 
     const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
     expect(exitCode).toBe(0);
     expect(note).toBe(
-      "Ran on the fallback ollama/qwen3:8b because the primary openai/gpt-4o-mini was unavailable: OpenAI API error (429): spend limit",
+      "Ran on the fallback ollama/qwen3:8b because the primary openai/gpt-4o-mini was unavailable: gpt-4o-mini: OpenAI API error (429): spend limit",
     );
+  });
+
+  it("keeps errors on a primary that still answers its probe as a failure", async () => {
+    const evalCase = firstCase();
+    let fallbackCalls = 0;
+    const fetchFn: typeof fetch = async (input, init) => {
+      if (!String(input).startsWith("https://api.openai.com")) {
+        fallbackCalls++;
+        return PING_OK.clone();
+      }
+      return isProbe(init) ? PING_OK.clone() : new Response("rate limit", { status: 429 });
+    };
+
+    const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
+    expect(exitCode).toBe(1);
+    expect(note).toBeUndefined();
+    expect(fallbackCalls).toBe(0);
   });
 
   it("keeps a weak score on a healthy primary as a failure, without trying the fallback", async () => {

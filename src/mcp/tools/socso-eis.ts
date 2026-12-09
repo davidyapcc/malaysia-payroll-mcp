@@ -7,7 +7,7 @@ export const skbbkStatus = z
   .enum(["covered", "opted_out"])
   .optional()
   .describe(
-    "SOCSO's 24-hour protection scheme (SKBBK, Lindung 24 Jam). Everyone is covered by default; opted_out only if PERKESO approved the employee's opt-out, which foreign workers can't do. Defaults to covered.",
+    "SOCSO's 24-hour protection scheme (SKBBK, Lindung 24 Jam). Everyone is covered by default. Pass opted_out when the user says the employee has opted out, without judging whether the opt-out is allowed: the tool checks that and returns an error when it isn't. Defaults to covered.",
   );
 
 export const eisPayableBefore57 = z

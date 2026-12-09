@@ -93,8 +93,8 @@ jobs:
           # The judge runs on gpt-4o: gpt-4o-mini missed 2 of 4 seeded controls and scored a silent-retry answer 5/5/5 (ADR 0004).
           EVAL_JUDGE_MODEL: gpt-4o
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          # Used only when OpenAI fails the probe or fails mid-run with 401/403/429/5xx. A missing
-          # key means no fallback, not a failure.
+          # Used only when OpenAI fails the probe (401/403/429/5xx or no connection), before the run or
+          # after a run that ended with errors. A missing key means no fallback, not a failure.
           EVAL_FALLBACK_PROVIDER: anthropic
           EVAL_FALLBACK_AGENT_MODEL: claude-haiku-5-5
           EVAL_FALLBACK_JUDGE_MODEL: claude-haiku-5-5

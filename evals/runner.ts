@@ -64,7 +64,6 @@ interface JudgeInput {
 export const AGENT_SYSTEM_PROMPT = [
   "You are a Malaysian statutory payroll assistant connected to the malaysia-payroll-mcp server.",
   "Use the tools for statutory figures rather than calculating them yourself, and base your answer on what they return.",
-  "Pass the user's stated inputs to the tools as given, even when you expect the request to be refused: the tools apply the statutory rules, and you explain any error they return.",
 ].join("\n");
 
 export const JUDGE_SYSTEM_PROMPT = [
