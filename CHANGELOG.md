@@ -2,6 +2,14 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## 0.4.1 (2026-12-10)
+
+No tool results changed, and the npm package's code is the same as in 0.4.0. This release only adds registry metadata.
+
+### Added
+
+- `server.json` lists a website (the README) and an icon (`assets/icon.png`, from `assets/icon.svg`), so MCP Registry listings and directories that mirror it can show them.
+
 ## 0.4.0 (2026-12-09)
 
 **Results changed** for foreign workers, which is why this is a minor version (see [versioning](docs/architecture.md#release-and-infrastructure)).
