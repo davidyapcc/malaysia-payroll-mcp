@@ -1,6 +1,6 @@
 # A stateless remote endpoint on Cloudflare Workers
 
-Status: accepted Dec 9, 2026. Builds the hosted endpoint `docs/architecture.md` planned for v1.1.
+Status: accepted Dec 9, 2026. Builds the hosted endpoint `docs/architecture.md` planned for v1.1. [ADR 0008](0008-oauth-on-the-remote-endpoint.md) adds OAuth and moves the rate limit from per IP to per user.
 
 Over stdio the server only reaches people who can run Node and edit a client config. Web and mobile clients, such as claude.ai and ChatGPT custom connectors, need a remote MCP endpoint over HTTP.
 

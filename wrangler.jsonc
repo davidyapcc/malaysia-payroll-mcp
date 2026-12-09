@@ -1,13 +1,16 @@
-// Cloudflare Worker for the remote MCP endpoint (ADR 0007). Deploy with `pnpm deploy:worker`.
+// Cloudflare Worker for the remote MCP endpoint (ADR 0007, ADR 0008). Deploy with `pnpm deploy:worker`.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "malaysia-payroll-mcp",
   "main": "src/entry/worker.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: fetching a client's metadata document (CIMD) can't reach private addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "observability": { "enabled": true },
-  // Per-IP limit on /mcp. The Free plan also caps the whole Worker at 100,000 requests a day,
+  // OAuth clients, grants and tokens (hashed). Wrangler creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Per-user limit on /mcp. The Free plan also caps the whole Worker at 100,000 requests a day,
   // after which requests fail rather than bill: a Free account has no card to charge.
   "ratelimits": [
     {
