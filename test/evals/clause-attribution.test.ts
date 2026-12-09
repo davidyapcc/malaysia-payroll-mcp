@@ -49,6 +49,30 @@ describe("party attribution across 'and'", () => {
     ).toBe(false);
   });
 
+  it("keeps the sentence whole when the party is named once, after both amounts", () => {
+    expect(
+      grade(
+        "SOC-01",
+        "SOCSO of RM 14.75 and SKBBK of RM 22.15 are deducted from the employee. The employer pays RM 51.65 for SOCSO.",
+      ).hasValidProse,
+    ).toBe(true);
+    expect(
+      grade(
+        "SOC-01",
+        "The employee pays RM 14.75 for SOCSO and RM 22.15 for SKBBK. RM 51.65 for SOCSO and RM 0.00 for SKBBK are paid by the employer.",
+      ).hasValidProse,
+    ).toBe(true);
+  });
+
+  it("still fails an answer that swaps the two shares across 'and'", () => {
+    expect(
+      grade(
+        "SOC-01",
+        "SOCSO is RM 51.65 from the employee and RM 14.75 from the employer. SKBBK is RM 22.15 from the employee.",
+      ).hasValidProse,
+    ).toBe(false);
+  });
+
   it("keeps an amount shared by both parties when only one half has it", () => {
     expect(grade("EIS-01", "Both employee and employer pay RM 5.90 for EIS.").hasValidProse).toBe(
       true,

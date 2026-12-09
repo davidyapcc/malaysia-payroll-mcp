@@ -467,14 +467,18 @@ function partiesFor(
 }
 
 /**
- * Splits a scope at "and" when every part has an amount of its own, so "RM 5.90 from the employee
- * and RM 5.90 from the employer" gives each amount the party in its own part. A part with no
- * amount ("both employee and employer pay RM 5.90") keeps the scope whole.
+ * Splits a scope at "and" when every part has an amount and a party of its own, so "RM 5.90 from
+ * the employee and RM 5.90 from the employer" gives each amount the party in its own part. A part
+ * with no amount ("both employee and employer pay RM 5.90") keeps the scope whole. So does a part
+ * with no party ("RM 14.75 and RM 22.15 are deducted from the employee"): the one party named
+ * covers every amount.
  */
 function splitAtAnd(scope: string): string[] {
   const parts = scope.split(/\s+and\s+/i);
   if (parts.length < 2) return [scope];
-  return parts.every((part) => amountMentionsOf(part).length > 0) ? parts : [scope];
+  const hasOwnAmountAndParty = (part: string): boolean =>
+    amountMentionsOf(part).length > 0 && partyMentionsOf(part).length > 0;
+  return parts.every(hasOwnAmountAndParty) ? parts : [scope];
 }
 
 interface AttributionState {
