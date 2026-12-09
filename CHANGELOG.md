@@ -2,9 +2,9 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
-## Unreleased
+## 0.4.0 (2026-12-09)
 
-**Results changed** for foreign workers, so this is a minor version (see [versioning](docs/architecture.md#release-and-infrastructure)).
+**Results changed** for foreign workers, which is why this is a minor version (see [versioning](docs/architecture.md#release-and-infrastructure)).
 
 ### Fixed
 
