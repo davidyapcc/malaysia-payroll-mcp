@@ -384,6 +384,125 @@ describe("scorecard file output and CLI exit codes", () => {
   });
 });
 
+const PING_OK = new Response(
+  JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "OK" } }] }),
+  { status: 200 },
+);
+
+/** True for the fallback's availability probe ("ping"). */
+function isProbe(init: RequestInit | undefined): boolean {
+  const body = JSON.parse(String(init?.body)) as {
+    messages: { role: string; content?: unknown }[];
+  };
+  return body.messages.some((m) => m.role === "user" && m.content === "ping");
+}
+
+describe("runCli provider fallback", () => {
+  const FALLBACK_ENV = {
+    OPENAI_API_KEY: "sk-test",
+    EVAL_PROVIDER: "openai",
+    EVAL_FALLBACK_PROVIDER: "ollama",
+  };
+
+  async function runWithFetch(
+    fetchFn: typeof fetch,
+    evalCase: EvalCase,
+  ): Promise<{ exitCode: number; note: string | undefined }> {
+    const tempDir = mkdtempSync(join(tmpdir(), "payroll-cli-fallback-"));
+    try {
+      const exitCode = await runCli(FALLBACK_ENV, {
+        evalCases: [evalCase],
+        fetchFn,
+        outDir: tempDir,
+      });
+      const scorecard = JSON.parse(readFileSync(join(tempDir, "scorecard.json"), "utf8")) as {
+        note?: string;
+      };
+      return { exitCode, note: scorecard.note };
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  }
+
+  it("runs the whole suite on the fallback when the primary fails its probe", async () => {
+    const evalCase = firstCase();
+    const scripted = createScriptedOpenAiFetch([evalCase], loadSeededControls());
+    const fetchFn: typeof fetch = async (input, init) =>
+      String(input).startsWith("https://api.openai.com")
+        ? new Response('{"error":{"code":"insufficient_quota"}}', { status: 429 })
+        : scripted(input, init);
+
+    const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
+    expect(exitCode).toBe(0);
+    expect(note).toBe(
+      'Ran on the fallback ollama/qwen3:8b because the primary openai/gpt-4o-mini was unavailable: gpt-4o-mini: OpenAI API error (429): {"error":{"code":"insufficient_quota"}}',
+    );
+  });
+
+  it("reruns on the fallback when the primary fails a second probe after a run with errors", async () => {
+    const evalCase = firstCase();
+    const scripted = createScriptedOpenAiFetch([evalCase], loadSeededControls());
+    let probes = 0;
+    const fetchFn: typeof fetch = async (input, init) => {
+      if (!String(input).startsWith("https://api.openai.com")) return scripted(input, init);
+      return isProbe(init) && ++probes === 1
+        ? PING_OK.clone()
+        : new Response("spend limit", { status: 429 });
+    };
+
+    const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
+    expect(exitCode).toBe(0);
+    expect(note).toBe(
+      "Ran on the fallback ollama/qwen3:8b because the primary openai/gpt-4o-mini was unavailable: gpt-4o-mini: OpenAI API error (429): spend limit",
+    );
+  });
+
+  it("keeps errors on a primary that still answers its probe as a failure", async () => {
+    const evalCase = firstCase();
+    let fallbackCalls = 0;
+    const fetchFn: typeof fetch = async (input, init) => {
+      if (!String(input).startsWith("https://api.openai.com")) {
+        fallbackCalls++;
+        return PING_OK.clone();
+      }
+      return isProbe(init) ? PING_OK.clone() : new Response("rate limit", { status: 429 });
+    };
+
+    const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
+    expect(exitCode).toBe(1);
+    expect(note).toBeUndefined();
+    expect(fallbackCalls).toBe(0);
+  });
+
+  it("keeps a weak score on a healthy primary as a failure, without trying the fallback", async () => {
+    const evalCase = firstCase();
+    let fallbackCalls = 0;
+    const fetchFn: typeof fetch = async (input, init) => {
+      if (!String(input).startsWith("https://api.openai.com")) {
+        fallbackCalls++;
+        return PING_OK.clone();
+      }
+      if (isProbe(init)) return PING_OK.clone();
+      return new Response(
+        JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "No tool." } }] }),
+        { status: 200 },
+      );
+    };
+
+    const { exitCode, note } = await runWithFetch(fetchFn, evalCase);
+    expect(exitCode).toBe(1);
+    expect(note).toBeUndefined();
+    expect(fallbackCalls).toBe(0);
+  });
+
+  it("stops on a probe error that points at a configuration bug", async () => {
+    const fetchFn: typeof fetch = async () => new Response("no such model", { status: 404 });
+    await expect(runWithFetch(fetchFn, firstCase())).rejects.toThrow(
+      "OpenAI API error (404): no such model",
+    );
+  });
+});
+
 /**
  * OpenAI-shaped fetch for runCli: the agent calls the expected tool, then answers correctly. The
  * judge (identified by its "Case ID:" message) catches every seeded control.

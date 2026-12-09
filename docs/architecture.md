@@ -84,7 +84,7 @@ malaysia-payroll-mcp/
 | Build | plain `tsc`, no bundler. With TS 6 or later, add `"types": ["node"]` to tsconfig (the SDK's types reference `Buffer`). |
 | Lint and format | Biome |
 | Tests | Vitest with v8 coverage |
-| Agent eval | `evals/run.ts` over `InMemoryTransport`. CI runs the agent and the judge on OpenAI `gpt-4o`. The Anthropic adapter (`claude-haiku-4-5`) is tested against mocks only and hasn't run live (ADR 0004). Locally, the agent and judge can run on open-weight models through Ollama (ADR 0005) |
+| Agent eval | `evals/run.ts` over `InMemoryTransport`. CI runs the agent and the judge on OpenAI `gpt-4o`. When OpenAI is unavailable (a probe fails with 401, 403, 429 or 5xx, or gets no connection), the whole run moves to Claude `claude-haiku-5-5` (ADR 0009). Locally, the agent and judge can run on open-weight models through Ollama (ADR 0005) |
 | Hosting | Cloudflare Workers Free, deployed with `wrangler` (ADR 0007). AWS Lambda may be tried later as a learning exercise. |
 
 ## Key design decisions

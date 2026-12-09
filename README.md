@@ -144,11 +144,12 @@ pnpm build          # compile to dist/
 To change a rate, edit or add a CSV in `docs/data/` (with its entry in `docs/data/sources.json`), run `pnpm gen:tables` and commit both. Never edit `src/tables/generated/` by hand: CI rejects it ([ADR 0003](docs/adr/0003-csv-rate-tables-are-canonical.md)).
 
 `pnpm eval` loads `.env` automatically if present and writes `evals/results/scorecard.json` and `evals/results/scorecard.md`:
-- Set `ANTHROPIC_API_KEY` to run with Claude (`claude-haiku-4-5` by default).
+- Set `ANTHROPIC_API_KEY` to run with Claude (`claude-haiku-5-5` by default, at `low` effort; set `EVAL_ANTHROPIC_EFFORT` to change it).
 - Or set `OPENAI_API_KEY` to run with OpenAI (`gpt-4o-mini` by default; override provider with `EVAL_PROVIDER=openai|anthropic|ollama` and models with `EVAL_AGENT_MODEL` / `EVAL_JUDGE_MODEL`).
 - Or set `EVAL_PROVIDER=ollama` to run on a local open-weight model with [Ollama](https://ollama.com), with no key and no cost (`qwen3:8b` by default; `OLLAMA_BASE_URL` defaults to `http://localhost:11434/v1`). Pull the model first, for example `ollama pull qwen3:8b`.
 - With Ollama, `<think>...</think>` reasoning that some models write into their answer is removed before grading.
 - `EVAL_JUDGE_PROVIDER` runs the judge on a different provider from the agent, for example a local agent graded by `gpt-4o` ([ADR 0005](docs/adr/0005-local-models-in-the-agent-eval.md)).
+- `EVAL_FALLBACK_PROVIDER` (with `EVAL_FALLBACK_AGENT_MODEL` and `EVAL_FALLBACK_JUDGE_MODEL`) names a provider that takes over the whole run when the primary is unavailable: a spend or rate limit, a bad key or an outage. CI runs on OpenAI `gpt-4o` and falls back to Claude `claude-haiku-5-5`. The scorecard says when a run used the fallback ([ADR 0009](docs/adr/0009-claude-fallback-for-the-eval-gate.md)).
 
 ### Agent implementations
 
