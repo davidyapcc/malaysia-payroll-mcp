@@ -9,6 +9,7 @@ describe("server.json (MCP Registry metadata)", () => {
   it("matches package.json so a release lists the version it publishes", () => {
     expect(serverJson.name).toBe(pkg.mcpName);
     expect(serverJson.version).toBe(pkg.version);
+    expect(serverJson.websiteUrl).toBe(pkg.homepage);
     expect(serverJson.repository.url).toBe(pkg.homepage.replace(/#readme$/, ""));
     expect(serverJson.packages).toEqual([
       {

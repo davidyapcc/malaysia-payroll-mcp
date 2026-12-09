@@ -3,6 +3,7 @@
   "name": "io.github.davidyapcc/malaysia-payroll-mcp",
   "title": "Malaysia Payroll",
   "description": "Statutory deductions and employer contributions in Malaysia (EPF, SOCSO, SKBBK, EIS, MTD/PCB), cited",
+  "websiteUrl": "https://github.com/davidyapcc/malaysia-payroll-mcp#readme",
   "repository": {
     "url": "https://github.com/davidyapcc/malaysia-payroll-mcp",
     "source": "github"
