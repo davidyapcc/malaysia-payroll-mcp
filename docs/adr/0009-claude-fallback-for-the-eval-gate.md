@@ -54,7 +54,7 @@ The prompt line from the first run is gone. ADR 0004 says a high score should co
 
 Layer 1 31/34, rubric mean 4.71, 0 hallucinated citations, all 6 controls caught. Of the four failures, two came from grader gaps, now fixed:
 
-- **EIS-01 and EIS-04:** the answers said "RM 5.90 from the employee and RM 5.90 from the employer". The nearest party word to the second amount was "employee", so the employer's share counted as missing. A clause now splits at "and" when each half has its own amount, so each amount takes the party named in its half. A sentence like "both employee and employer pay RM 5.90" stays whole.
+- **EIS-01 and EIS-04:** the answers said "RM 5.90 from the employee and RM 5.90 from the employer". The nearest party word to the second amount was "employee", so the employer's share counted as missing. A clause now splits at "and" when each half has its own amount and its own party word, so each amount takes the party named in its half. A sentence like "both employee and employer pay RM 5.90" stays whole. So does "RM 14.75 and RM 22.15 are deducted from the employee": the first version of this fix split it and left RM 14.75 with no party, which failed a correct answer.
 - **SOC-05:** "The opt-out is only available to local employees" now counts as explaining the refusal.
 
 One failure was a real miss, and it stands. NP-05 never states the RM 161.90 employer contributions total; it gives only the RM 5,161.90 employer cost.
