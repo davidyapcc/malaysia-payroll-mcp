@@ -1,8 +1,10 @@
 # malaysia-payroll-mcp
 
+[![npm](https://img.shields.io/npm/v/malaysia-payroll-mcp)](https://www.npmjs.com/package/malaysia-payroll-mcp) [![CI](https://github.com/davidyapcc/malaysia-payroll-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/davidyapcc/malaysia-payroll-mcp/actions/workflows/ci.yml)
+
 An MCP server that works out Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS and MTD/PCB) for one employee's monthly salary, and cites the official rate table or rule behind every number.
 
-**Status: pre-release.** EPF, SOCSO, SKBBK, EIS, MTD, net pay and the 35-case two-layer agent eval are in. Tagged releases are on GitHub, with changes listed in the [changelog](CHANGELOG.md); nothing is published to npm yet.
+**Status: released.** EPF, SOCSO, SKBBK, EIS, MTD, net pay and the 35-case two-layer agent eval are in. Each release is published to [npm](https://www.npmjs.com/package/malaysia-payroll-mcp) (with build provenance since 0.3.0) and listed on the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.davidyapcc/malaysia-payroll-mcp`. Changes are in the [changelog](CHANGELOG.md).
 
 ## Tools
 
@@ -21,39 +23,32 @@ Every rate table the tools read is also a read-only resource, as JSON with amoun
 
 > Not tax advice, and not verified by KWSP, PERKESO or LHDN. Fixed monthly salaries only: overtime, commission, bonuses and arrears aren't supported, and neither is zakat.
 
-## Install
+## Install and use
 
-Nothing is on npm yet, so build from source. You need Node 24 or later and pnpm.
-
-```sh
-git clone https://github.com/davidyapcc/malaysia-payroll-mcp.git
-cd malaysia-payroll-mcp
-pnpm install
-pnpm build
-```
-
-## Usage
-
-The server runs over stdio. Replace `/absolute/path/to` with where you cloned it.
+The server runs locally over stdio. You need Node 24 or later; `npx` fetches the package from npm, so there is nothing to clone or build.
 
 **Claude Code:**
 
 ```sh
-claude mcp add malaysia-payroll -- node /absolute/path/to/malaysia-payroll-mcp/dist/entry/stdio.js
+claude mcp add malaysia-payroll -- npx -y malaysia-payroll-mcp
 ```
 
-**Claude Desktop**, in `claude_desktop_config.json`:
+**Claude Desktop**, in `claude_desktop_config.json` (other MCP clients take the same command and arguments):
 
 ```json
 {
   "mcpServers": {
     "malaysia-payroll": {
-      "command": "node",
-      "args": ["/absolute/path/to/malaysia-payroll-mcp/dist/entry/stdio.js"]
+      "command": "npx",
+      "args": ["-y", "malaysia-payroll-mcp"]
     }
   }
 }
 ```
+
+From 0.3.0 on, each version carries an npm [provenance attestation](https://docs.npmjs.com/generating-provenance-statements) (SLSA v1), shown on its npm page: it was built and published by this repository's `publish.yml` workflow, not from someone's machine. 0.2.0 was published by hand and has none.
+
+**From source**, for development: clone the repository, run `pnpm install && pnpm build`, and point your client at `node /absolute/path/to/malaysia-payroll-mcp/dist/entry/stdio.js`.
 
 ### Example
 
@@ -93,6 +88,23 @@ returns the following (amounts in RM, output from a real run):
 }
 ```
 
+## Agent eval results
+
+The eval checks whether a real model uses the tools correctly: picks the right one, passes the right arguments, asks when information is missing, refuses what isn't supported, and doesn't invent figures or citations ([ADR 0004](docs/adr/0004-two-layer-agent-eval.md)). CI runs it on `gpt-4o` for pull requests that change the server or the eval.
+
+A [model comparison from 2026-11-21](docs/benchmarks/2026-11-21/README.md), with `gpt-4o` as judge:
+
+| Agent | Layer 1 pass | Rubric /5 | Seeded bad answers caught by the judge |
+| --- | --- | --- | --- |
+| `gpt-4o-mini` | 82.35% | 5.00 | 6/6 |
+| Qwen3-14B (local, Ollama) | 26.47% | 4.37 | 6/6 |
+| Qwen3-8B (local, Ollama) | 14.71% | 3.92 | 6/6 |
+| Llama-3.1-8B (local, Ollama) | 0% | 3.96 | 6/6 |
+
+"Layer 1 pass" is the share of the 34 standard cases that pass every deterministic check. The CI gate's Layer 1 bar is 32 of those 34 plus the one must-pass case, and none of these agents passed the gate.
+
+Swapping the judge for a local Qwen3-14B caught 0 of the 6 seeded bad answers, while its scores looked better than `gpt-4o`'s. That's why the judge is checked on every run.
+
 ## Docs
 
 - [Architecture](docs/architecture.md): structure, stack and key decisions
@@ -100,6 +112,7 @@ returns the following (amounts in RM, output from a real run):
 - [Decision records](docs/adr/)
 - [Official sources](docs/sources.md), with effective and retrieval dates
 - [Golden test cases](docs/golden-cases.md), worked by hand from those sources
+- [Agent eval model comparisons](docs/benchmarks/)
 - [Rate tables](docs/data/) as CSV, the source of truth for every lookup
 
 ## Remote endpoint
@@ -117,7 +130,7 @@ To run your own:
 
 Locally, copy `.dev.vars.example` to `.dev.vars` with a second OAuth App whose callback is `http://localhost:8787/callback`, and run `pnpm dev:worker`.
 
-Pushes to `main` that change the server deploy it from CI (`.github/workflows/deploy-worker.yml`) once the repository has the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, plus `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` for sign-in.
+Each version tag deploys it from CI (`.github/workflows/deploy-worker.yml`), so the hosted server and the npm package serve the same code, once the repository has the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, plus `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` for sign-in.
 
 ## Development
 

@@ -5,6 +5,15 @@ import { VERSION } from "../version.js";
 /** Path the MCP endpoint is served on. */
 export const MCP_PATH = "/mcp";
 
+/** The most of a request body read to find the JSON-RPC method for the log. Real calls are far smaller. */
+export const MAX_LOGGED_BODY_BYTES = 64 * 1024;
+
+/**
+ * Responses whose request body is never read for the log: no token or a bad one, a missing scope,
+ * or over the rate limit. A caller who is turned away costs no parsing.
+ */
+const UNREAD_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
+
 const REPO_URL = "https://github.com/davidyapcc/malaysia-payroll-mcp";
 
 /** The subset of Cloudflare's rate-limit binding the endpoint uses, so tests can pass a fake. */
@@ -44,11 +53,40 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   });
 }
 
-/** The JSON-RPC method and its tool or resource, read from a clone so the body stays readable. */
-async function describeRpc(request: Request): Promise<Pick<RequestLog, "rpcMethod" | "target">> {
-  if (request.method !== "POST" || new URL(request.url).pathname !== MCP_PATH) return {};
+/** Reads a body as text, or gives up (`undefined`) once it passes `maxBytes`. */
+async function readTextUpTo(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+): Promise<string | undefined> {
+  if (!body) return undefined;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      // Not awaited: a cloned body's cancel settles only once the other copy is done. allSettled
+      // keeps a failed cancel from becoming an unhandled rejection; a broken source still
+      // reaches the caller through the other copy.
+      void Promise.allSettled([reader.cancel()]);
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * The JSON-RPC method and its tool or resource, from a copy of the request taken before the Worker
+ * read it. A body over `MAX_LOGGED_BODY_BYTES` is not read to the end: the SDK applies its own cap.
+ */
+async function describeRpc(copy: Request): Promise<Pick<RequestLog, "rpcMethod" | "target">> {
   try {
-    const body: unknown = await request.clone().json();
+    const text = await readTextUpTo(copy.body, MAX_LOGGED_BODY_BYTES);
+    if (text === undefined) return {};
+    const body: unknown = JSON.parse(text);
     if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
     const { method, params } = body as {
       method?: unknown;
@@ -67,6 +105,10 @@ async function describeRpc(request: Request): Promise<Pick<RequestLog, "rpcMetho
   }
 }
 
+function isMcpPost(request: Request): boolean {
+  return request.method === "POST" && new URL(request.url).pathname === MCP_PATH;
+}
+
 /**
  * Wraps the whole Worker, OAuth included, so every response is logged once: the 401 challenges
  * and token requests the OAuth library answers as well as the MCP calls behind it.
@@ -79,15 +121,22 @@ export function withRequestLog(inner: Fetch, options: RequestLogOptions = {}): F
     const entry: RequestLog = {
       path: new URL(request.url).pathname,
       httpMethod: request.method,
-      ...(await describeRpc(request)),
       status: 500,
       ms: 0,
     };
+    // Copied before the Worker reads the body, and read only once the request was let through.
+    const copy = isMcpPost(request) ? request.clone() : undefined;
+    let isServed = false;
     try {
       const response = await inner(request);
       entry.status = response.status;
+      isServed = !UNREAD_STATUSES.has(response.status);
       return response;
     } finally {
+      if (copy !== undefined) {
+        if (isServed) Object.assign(entry, await describeRpc(copy));
+        else void Promise.allSettled([copy.body?.cancel()]);
+      }
       entry.ms = now() - started;
       log(entry);
     }

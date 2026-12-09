@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createMcpRoute,
+  MAX_LOGGED_BODY_BYTES,
   type RateLimiter,
   type RequestLog,
   siteRoute,
@@ -13,11 +14,12 @@ import { VERSION } from "../../src/version.js";
 const BASE = "https://payroll.example";
 
 /** The MCP route behind the request log, as the Worker composes them (OAuth aside). */
-function setup(options: { rateLimiter?: RateLimiter } = {}) {
+function setup(options: { rateLimiter?: RateLimiter; now?: () => number } = {}) {
   const logs: RequestLog[] = [];
-  const route = createMcpRoute(createServer, options);
+  const route = createMcpRoute(createServer, { rateLimiter: options.rateLimiter });
   const handler = withRequestLog((request) => route(request, "user-1"), {
     log: (entry) => logs.push(entry),
+    ...(options.now !== undefined ? { now: options.now } : {}),
   });
   const fetchFn = (input: string | URL | Request, init?: RequestInit) =>
     handler(new Request(input, init));
@@ -95,7 +97,8 @@ describe("remote HTTP handler", () => {
   });
 
   it("logs the tool name but never the arguments or the result", async () => {
-    const { fetchFn, logs } = setup();
+    // A fixed clock, so a latency such as 41 ms can't look like the age below.
+    const { fetchFn, logs } = setup({ now: () => 0 });
     const connected = await connect(fetchFn);
     await connected.callTool({
       name: "calculate_epf",
@@ -150,11 +153,23 @@ describe("remote HTTP handler", () => {
     await handler(rpc([{ jsonrpc: "2.0", id: 1, method: "ping" }]));
     await handler(rpc({ jsonrpc: "2.0", id: 1 }));
     await handler(rpc(null));
+    await handler(new Request(`${BASE}/mcp`, { method: "POST" }));
 
+    expect(logs).toHaveLength(5);
     for (const entry of logs) {
       expect(entry.rpcMethod).toBeUndefined();
       expect(entry.target).toBeUndefined();
     }
+  });
+
+  it("stops reading a body for the log once it passes the cap", async () => {
+    const { handler, logs } = setup();
+    const padding = "x".repeat(MAX_LOGGED_BODY_BYTES);
+    await handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping", params: { padding } }));
+    await handler(rpc({ jsonrpc: "2.0", id: 2, method: "ping" }));
+
+    expect(logs[0]?.rpcMethod).toBeUndefined();
+    expect(logs[1]?.rpcMethod).toBe("ping");
   });
 
   it("logs the method alone when a tool call names no tool", async () => {
@@ -182,7 +197,31 @@ describe("remote HTTP handler", () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(second.headers.get("retry-after")).toBe("60");
-    expect(logs[1]).toMatchObject({ status: 429, rpcMethod: "ping" });
+    expect(logs[1]).toMatchObject({ status: 429 });
+    expect(logs[1]?.rpcMethod).toBeUndefined();
+  });
+
+  it("doesn't read the body of a request the Worker turns away without a token", async () => {
+    const logs: RequestLog[] = [];
+    const handler = withRequestLog(async () => new Response(null, { status: 401 }), {
+      log: (entry) => logs.push(entry),
+    });
+    const request = rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x" } });
+    await handler(request);
+
+    expect(request.bodyUsed).toBe(false);
+    expect(logs).toEqual([
+      { path: "/mcp", httpMethod: "POST", status: 401, ms: expect.any(Number) },
+    ]);
+  });
+
+  it("doesn't read the body of a rate-limited request", async () => {
+    const { handler, logs } = setup({ rateLimiter: { limit: async () => ({ success: false }) } });
+    const request = rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+    await handler(request);
+
+    expect(request.bodyUsed).toBe(false);
+    expect(logs[0]?.rpcMethod).toBeUndefined();
   });
 
   it("describes itself at / and reports health", async () => {
@@ -234,9 +273,7 @@ describe("remote HTTP handler", () => {
     await expect(handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }))).rejects.toThrow(
       "limiter down",
     );
-    expect(logs).toEqual([
-      { path: "/mcp", httpMethod: "POST", rpcMethod: "ping", status: 500, ms: 5 },
-    ]);
+    expect(logs).toEqual([{ path: "/mcp", httpMethod: "POST", status: 500, ms: 5 }]);
   });
 
   it("logs to the console as JSON by default", async () => {

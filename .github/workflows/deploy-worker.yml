@@ -1,16 +1,12 @@
 name: Deploy Worker
 
-# Deploys the remote endpoint (ADR 0007) when main changes what the Worker serves, or on demand.
+# Deploys the remote endpoint (ADR 0007) on each version tag, the same trigger as publish.yml, so
+# the hosted server and the npm package serve the same code under the same version. Also on demand.
 # It does nothing until the repository has the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # secrets, so forks and a repository without a Cloudflare account stay green.
 on:
   push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "wrangler.jsonc"
-      - "package.json"
-      - "pnpm-lock.yaml"
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -24,11 +20,13 @@ jobs:
   deploy:
     name: Deploy to Cloudflare Workers
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      # The secrets are given only to this step and the deploy step, never to install or tests,
+      # which run third-party code.
       - id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -54,6 +52,8 @@ jobs:
       - name: Deploy
         if: steps.secrets.outputs.present == 'true'
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
           OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
         run: |

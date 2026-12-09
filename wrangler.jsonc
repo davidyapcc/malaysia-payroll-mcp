@@ -10,8 +10,10 @@
   "observability": { "enabled": true },
   // OAuth clients, grants and tokens (hashed). Wrangler creates the namespace on the first deploy.
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
-  // Per-user limit on /mcp. The Free plan also caps the whole Worker at 100,000 requests a day,
-  // after which requests fail rather than bill: a Free account has no card to charge.
+  // Per-user limit on /mcp: requests are keyed by the signed-in user, so a shared IP such as a
+  // connector vendor's servers doesn't share one budget (ADR 0008). The Free plan also caps the
+  // whole Worker at 100,000 requests a day, after which requests fail rather than bill: a Free
+  // account has no card.
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
