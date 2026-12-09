@@ -117,14 +117,20 @@ Swapping the judge for a local Qwen3-14B caught 0 of the 6 seeded bad answers, w
 
 ## Remote endpoint
 
-The server can also run as a stateless remote MCP endpoint on a Cloudflare Worker, for clients that can't start a local process, such as custom connectors in claude.ai or ChatGPT ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). It serves `/mcp` to clients on the 2026-07-28 protocol revision and to 2025-era clients, rate-limits each IP, and logs only the tool name, status and latency. **Nothing you send is stored, and request and response bodies are never logged.**
+The server also runs as a remote MCP endpoint on a Cloudflare Worker, for clients that can't start a local process, such as custom connectors in claude.ai or ChatGPT ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). It serves `/mcp` over stateless HTTP to clients on the 2026-07-28 protocol revision and to 2025-era clients.
 
-```sh
-pnpm dev:worker      # local Worker on http://localhost:8787/mcp
-pnpm deploy:worker   # deploy to your Cloudflare account (run `pnpm exec wrangler login` first)
-```
+**Sign-in:** `/mcp` needs an OAuth 2.1 token ([ADR 0008](docs/adr/0008-oauth-on-the-remote-endpoint.md)). Your MCP client finds the authorization server from the `401` it gets, registers itself (a Client ID Metadata Document, or dynamic registration), and opens a consent page; you sign in with GitHub. The token is bound to this endpoint, and each user is rate-limited.
 
-Each version tag deploys it from CI, so the hosted server and the npm package serve the same code, once the repository has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets (`.github/workflows/deploy-worker.yml`).
+**Privacy:** nothing you send is stored, request and response bodies are never logged (only the tool name, status and latency), and of your GitHub account the server keeps only your user ID and login, never your GitHub token.
+
+To run your own:
+
+1. Create a GitHub OAuth App (github.com/settings/developers) with the callback URL `<your Worker URL>/callback`, and set its ID and secret as the Worker secrets `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+2. Deploy: `pnpm exec wrangler login`, then `pnpm deploy:worker`. Wrangler creates the KV namespace for OAuth on the first deploy.
+
+Locally, copy `.dev.vars.example` to `.dev.vars` with a second OAuth App whose callback is `http://localhost:8787/callback`, and run `pnpm dev:worker`.
+
+Each version tag deploys it from CI (`.github/workflows/deploy-worker.yml`), so the hosted server and the npm package serve the same code, once the repository has the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, plus `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` for sign-in.
 
 ## Development
 

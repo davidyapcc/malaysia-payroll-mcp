@@ -47,11 +47,26 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.secrets.outputs.present == 'true'
         run: pnpm check
-      - if: steps.secrets.outputs.present == 'true'
+      # GitHub doesn't allow Actions secret names starting with GITHUB_, so the sign-in app's
+      # credentials are stored as OAUTH_GITHUB_* and uploaded as the Worker's GITHUB_* secrets.
+      - name: Deploy
+        if: steps.secrets.outputs.present == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm deploy:worker
+          OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+        run: |
+          if [ -n "$OAUTH_GITHUB_CLIENT_ID" ] && [ -n "$OAUTH_GITHUB_CLIENT_SECRET" ]; then
+            umask 077
+            secrets="$RUNNER_TEMP/worker-secrets.json"
+            node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ GITHUB_CLIENT_ID: process.env.OAUTH_GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET: process.env.OAUTH_GITHUB_CLIENT_SECRET }))' "$secrets"
+            pnpm deploy:worker --secrets-file "$secrets"
+            rm -f "$secrets"
+          else
+            echo "::notice::OAUTH_GITHUB_CLIENT_ID or OAUTH_GITHUB_CLIENT_SECRET is not set; sign-in stays unconfigured until they are."
+            pnpm deploy:worker
+          fi
       - name: Smoke-test the deployed endpoint
         if: steps.secrets.outputs.present == 'true'
         env:
@@ -62,3 +77,8 @@ jobs:
             exit 0
           fi
           curl --fail --silent --show-error "$WORKER_URL/health"
+          # /mcp must refuse a request without a token, pointing at the OAuth metadata.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$WORKER_URL/mcp" \
+            -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+          test "$status" = 401
+          curl --fail --silent --show-error "$WORKER_URL/.well-known/oauth-protected-resource/mcp"

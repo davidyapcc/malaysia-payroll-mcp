@@ -1,19 +1,27 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createHttpHandler,
-  type HttpHandlerOptions,
+  createMcpRoute,
   MAX_LOGGED_BODY_BYTES,
+  type RateLimiter,
   type RequestLog,
+  siteRoute,
+  withIpRateLimit,
+  withRequestLog,
 } from "../../src/http/handler.js";
 import { createServer, SERVER_NAME } from "../../src/mcp/server.js";
 import { VERSION } from "../../src/version.js";
 
 const BASE = "https://payroll.example";
 
-function setup(options: Omit<HttpHandlerOptions, "log"> = {}) {
+/** The MCP route behind the request log, as the Worker composes them (OAuth aside). */
+function setup(options: { rateLimiter?: RateLimiter; now?: () => number } = {}) {
   const logs: RequestLog[] = [];
-  const handler = createHttpHandler(createServer, { ...options, log: (entry) => logs.push(entry) });
+  const route = createMcpRoute(createServer, { rateLimiter: options.rateLimiter });
+  const handler = withRequestLog((request) => route(request, "user-1"), {
+    log: (entry) => logs.push(entry),
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  });
   const fetchFn = (input: string | URL | Request, init?: RequestInit) =>
     handler(new Request(input, init));
   return { handler, logs, fetchFn };
@@ -173,18 +181,7 @@ describe("remote HTTP handler", () => {
     expect(logs[0]?.target).toBeUndefined();
   });
 
-  it("answers a CORS preflight and adds CORS headers to MCP responses", async () => {
-    const { handler } = setup();
-    const preflight = await handler(new Request(`${BASE}/mcp`, { method: "OPTIONS" }));
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
-    expect(preflight.headers.get("access-control-allow-headers")).toContain("mcp-protocol-version");
-
-    const response = await handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }));
-    expect(response.headers.get("access-control-allow-origin")).toBe("*");
-  });
-
-  it("rate-limits by the caller's IP and logs the refusal", async () => {
+  it("rate-limits per caller and logs the refusal", async () => {
     const keys: string[] = [];
     const { handler, logs } = setup({
       rateLimiter: {
@@ -194,17 +191,29 @@ describe("remote HTTP handler", () => {
         },
       },
     });
-    const first = await handler(
-      rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, { "cf-connecting-ip": "203.0.113.7" }),
-    );
+    const first = await handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }));
     const second = await handler(rpc({ jsonrpc: "2.0", id: 2, method: "ping" }));
 
-    expect(keys).toEqual(["203.0.113.7", "unknown"]);
-    expect(first.status).not.toBe(429);
+    expect(keys).toEqual(["user-1", "user-1"]);
+    expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(second.headers.get("retry-after")).toBe("60");
-    expect(second.headers.get("access-control-allow-origin")).toBe("*");
-    expect(logs[1]).toMatchObject({ status: 429, rateLimited: true });
+    expect(logs[1]).toMatchObject({ status: 429 });
+    expect(logs[1]?.rpcMethod).toBeUndefined();
+  });
+
+  it("doesn't read the body of a request the Worker turns away without a token", async () => {
+    const logs: RequestLog[] = [];
+    const handler = withRequestLog(async () => new Response(null, { status: 401 }), {
+      log: (entry) => logs.push(entry),
+    });
+    const request = rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x" } });
+    await handler(request);
+
+    expect(request.bodyUsed).toBe(false);
+    expect(logs).toEqual([
+      { path: "/mcp", httpMethod: "POST", status: 401, ms: expect.any(Number) },
+    ]);
   });
 
   it("doesn't read the body of a rate-limited request", async () => {
@@ -216,9 +225,49 @@ describe("remote HTTP handler", () => {
     expect(logs[0]?.rpcMethod).toBeUndefined();
   });
 
+  it("limits the listed requests per IP and lets every other request through", async () => {
+    const keys: string[] = [];
+    const limiter: RateLimiter = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: false };
+      },
+    };
+    const handler = withIpRateLimit(
+      async () => new Response("served"),
+      limiter,
+      new Set(["GET /authorize", "POST /oauth/register"]),
+    );
+    const from = { headers: { "cf-connecting-ip": "203.0.113.7" } };
+
+    const consent = await handler(new Request(`${BASE}/authorize?client_id=x`, from));
+    const register = await handler(new Request(`${BASE}/oauth/register`, { method: "POST" }));
+    const approval = await handler(new Request(`${BASE}/authorize`, { method: "POST", ...from }));
+    const health = await handler(new Request(`${BASE}/health`, from));
+
+    expect(consent.status).toBe(429);
+    expect(consent.headers.get("retry-after")).toBe("60");
+    expect(register.status).toBe(429);
+    expect(await approval.text()).toBe("served");
+    expect(await health.text()).toBe("served");
+    expect(keys).toEqual(["ip:203.0.113.7", "ip:unknown"]);
+  });
+
+  it("lets a listed request through while its IP is under the limit, or with no limiter", async () => {
+    const listed = new Set(["GET /authorize"]);
+    const under = withIpRateLimit(
+      async () => new Response("served"),
+      { limit: async () => ({ success: true }) },
+      listed,
+    );
+    const unlimited = withIpRateLimit(async () => new Response("served"), undefined, listed);
+
+    expect(await (await under(new Request(`${BASE}/authorize`))).text()).toBe("served");
+    expect(await (await unlimited(new Request(`${BASE}/authorize`))).text()).toBe("served");
+  });
+
   it("describes itself at / and reports health", async () => {
-    const { handler } = setup();
-    const info = await handler(new Request(`${BASE}/`));
+    const info = siteRoute(new Request(`${BASE}/`));
     expect(info.status).toBe(200);
     expect(await info.json()).toMatchObject({
       name: SERVER_NAME,
@@ -226,30 +275,42 @@ describe("remote HTTP handler", () => {
       mcpEndpoint: "/mcp",
     });
 
-    const health = await handler(new Request(`${BASE}/health`));
+    const health = siteRoute(new Request(`${BASE}/health`));
     expect(await health.json()).toEqual({ status: "ok", version: VERSION });
   });
 
-  it("answers 404 for unknown paths and 405 for writes outside /mcp", async () => {
-    const { handler } = setup();
-    expect((await handler(new Request(`${BASE}/nope`))).status).toBe(404);
-    const write = await handler(new Request(`${BASE}/`, { method: "POST", body: "{}" }));
+  it("answers 404 for unknown paths and 405 for anything but GET", async () => {
+    expect(siteRoute(new Request(`${BASE}/nope`)).status).toBe(404);
+    const write = siteRoute(new Request(`${BASE}/`, { method: "POST", body: "{}" }));
     expect(write.status).toBe(405);
     expect(write.headers.get("allow")).toBe("GET");
+  });
+
+  it("doesn't read bodies outside /mcp", async () => {
+    const logs: RequestLog[] = [];
+    const handler = withRequestLog(async () => new Response(null, { status: 200 }), {
+      log: (entry) => logs.push(entry),
+    });
+    await handler(
+      new Request(`${BASE}/oauth/token`, {
+        method: "POST",
+        body: JSON.stringify({ method: "tools/call", params: { name: "calculate_epf" } }),
+      }),
+    );
+    expect(logs).toEqual([
+      { path: "/oauth/token", httpMethod: "POST", status: 200, ms: expect.any(Number) },
+    ]);
   });
 
   it("times each request and still logs one that throws", async () => {
     let tick = 0;
     const logs: RequestLog[] = [];
-    const handler = createHttpHandler(createServer, {
-      now: () => (tick += 5),
-      log: (entry) => logs.push(entry),
-      rateLimiter: {
-        limit: async () => {
-          throw new Error("limiter down");
-        },
+    const handler = withRequestLog(
+      async () => {
+        throw new Error("limiter down");
       },
-    });
+      { now: () => (tick += 5), log: (entry) => logs.push(entry) },
+    );
 
     await expect(handler(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }))).rejects.toThrow(
       "limiter down",
@@ -262,7 +323,7 @@ describe("remote HTTP handler", () => {
     const original = console.log;
     console.log = (line: unknown) => lines.push(line);
     try {
-      await createHttpHandler(createServer)(new Request(`${BASE}/health`));
+      await withRequestLog(async (request) => siteRoute(request))(new Request(`${BASE}/health`));
     } finally {
       console.log = original;
     }

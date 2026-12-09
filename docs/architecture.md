@@ -4,7 +4,7 @@ Status: design decided Oct 24, 2026, after an architecture review; partly built.
 
 The goal is statutory payroll numbers an agent can rely on: correct, traceable to an official source, and tested. Where goals conflict, choose what someone can see and verify: tests, provenance and a citation behind every number.
 
-**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the remote Worker entry point (ADR 0007), the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including OAuth on the hosted endpoint.
+**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the remote Worker entry point (ADR 0007), the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including a custom domain for the hosted endpoint.
 
 ## Repository layout
 
@@ -44,10 +44,11 @@ malaysia-payroll-mcp/
 │   │   ├── tools/*.ts         # zod schemas plus thin adapters into core
 │   │   └── resources.ts       # tables exposed as resources
 │   ├── http/
-│   │   └── handler.ts         # remote endpoint: /mcp, info page, health, rate limit, body-free logs
+│   │   ├── handler.ts         # remote endpoint: /mcp route, info page, health, rate limit, body-free logs
+│   │   └── auth.ts            # consent page, GitHub sign-in, scope check (ADR 0008)
 │   └── entry/
 │       ├── stdio.ts           # bin entry for Claude Desktop and Claude Code
-│       └── worker.ts          # Cloudflare Worker, stateless HTTP (ADR 0007)
+│       └── worker.ts          # Cloudflare Worker: OAuthProvider in front of /mcp (ADR 0007, 0008)
 ├── test/
 │   ├── golden/cases.json      # one file, IDs match golden-cases.md
 │   └── *.test.ts
@@ -105,9 +106,9 @@ malaysia-payroll-mcp/
 
 **Every result carries citations and an explanation.** Each number comes with a `Citation { rule, tableRow?, source, effectiveFrom }`, and each result has a short `explanation` rendered from those citations, so the explanation can never disagree with the number. There's no separate `explain_calculation` tool: it would make the agent send the whole result back for a second round trip, which is one more way to fail the eval.
 
-**Stateless, no auth, no storage.** Nothing is kept between calls.
+**Stateless, no storage.** Nothing is kept between calls. Over stdio there is no auth; the hosted endpoint needs an OAuth token, and the only things it stores are OAuth clients, grants and tokens, hashed, in Workers KV (ADR 0008).
 
-**Hosted endpoint: no bodies in logs.** Salary and age are personal data under PDPA even when nothing is stored. The Worker logs only the tool name, status and latency, never request or response bodies, and it rate-limits per IP. The README has a short privacy note saying so.
+**Hosted endpoint: no bodies in logs.** Salary and age are personal data under PDPA even when nothing is stored. The Worker logs only the tool name, status and latency, never request or response bodies, and it rate-limits per signed-in user. The README has a short privacy note saying so.
 
 **A disclaimer in every response.** Each tool result has a short field: not tax advice, not verified by KWSP, PERKESO or LHDN, fixed salaries only.
 
@@ -144,7 +145,7 @@ Releases are tagged on GitHub. `.github/workflows/publish.yml` publishes each ve
 - **Versioning.** A new rate table is a minor version. So is any fix that changes a number, with a "results changed" note in the release notes, never a quiet patch. A schema change that breaks callers is a major version. Patch versions cover everything else.
 - **Publishing.** Pushing a version tag (a bare number such as `0.2.0`, no `v` prefix) runs `publish.yml`. It checks the tag equals the version in `package.json` and `server.json`, runs `pnpm check`, then publishes to npm through trusted publishing (OIDC, needs `id-token: write`, provenance is automatic), then to the MCP Registry with `mcp-publisher login github-oidc`. No npm token is stored. The first npm publish (0.2.0) was manual, because trusted publishing can only be configured on a package that already exists; 0.3.0 and later publish from CI. Publish runs on Node 24.
 - **Registry identity.** `server.json` `name` and `package.json` `mcpName` are both `io.github.davidyapcc/malaysia-payroll-mcp`. A release bumps the version in four places: `package.json`, `src/version.ts` and both `version` fields in `server.json`. `test/server-json.test.ts` and `test/version.test.ts` fail if they drift, and the publish workflow checks the tag against `package.json` before running them. The Registry is still in preview and may reset, so don't treat the listing as permanent.
-- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until OAuth lands.
+- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until ADR 0008, which adds OAuth with GitHub sign-in.
 - **Dependencies.** Dependabot, weekly, minor and patch updates grouped into one PR. CI alone decides whether it merges. Dependabot PRs skip the eval job, because they can't read repo secrets, and a skipped job reports as passing.
 
 ## Open decisions

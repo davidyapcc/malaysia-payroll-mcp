@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `pnpm dev:worker`. A GitHub OAuth App for local testing, with the
+# callback URL http://localhost:8787/callback (github.com/settings/developers).
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=

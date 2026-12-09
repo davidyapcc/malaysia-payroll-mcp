@@ -8,7 +8,8 @@ No tool results changed.
 
 ### Added
 
-- A remote endpoint: the same server as a stateless Cloudflare Worker at `/mcp`, for the 2026-07-28 protocol revision and 2025-era clients, with a per-IP rate limit and logs that never hold request or response bodies ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). `pnpm dev:worker` runs it locally and `pnpm deploy:worker` deploys it. CI bundles the Worker on every PR and deploys it on each version tag once Cloudflare secrets are set. Nothing changes for stdio users.
+- A remote endpoint: the same server as a stateless Cloudflare Worker at `/mcp`, for the 2026-07-28 protocol revision and 2025-era clients, with a rate limit and logs that never hold request or response bodies ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). `pnpm dev:worker` runs it locally and `pnpm deploy:worker` deploys it. CI bundles the Worker on every PR and deploys it on each version tag once Cloudflare secrets are set. Nothing changes for stdio users.
+- OAuth 2.1 on the remote endpoint ([ADR 0008](docs/adr/0008-oauth-on-the-remote-endpoint.md)): the Worker is its own authorization server (`@cloudflare/workers-oauth-provider`), with Client ID Metadata Documents and dynamic registration, PKCE, audience-bound tokens, a consent page and GitHub sign-in. `/mcp` needs a token with the `payroll:calculate` scope, and the rate limit counts per user. The server keeps a user's GitHub ID and login, never their GitHub token.
 - Agent eval: a run-level provider fallback (`EVAL_FALLBACK_PROVIDER`). CI falls back from OpenAI to Claude when OpenAI is unavailable, for the whole run (ADR 0009).
 - Agent eval: the default Anthropic model is now `claude-haiku-5-5`, sent with `low` effort and thinking headroom (`EVAL_ANTHROPIC_EFFORT`).
 

@@ -2,22 +2,29 @@ import { createMcpHandler, type McpServerFactory } from "@modelcontextprotocol/s
 import { SERVER_NAME } from "../mcp/server.js";
 import { VERSION } from "../version.js";
 
-/** Path the MCP endpoint is served on. Everything else is the info page, the health check or a 404. */
+/** Path the MCP endpoint is served on. */
 export const MCP_PATH = "/mcp";
 
 /** The most of a request body read to find the JSON-RPC method for the log. Real calls are far smaller. */
 export const MAX_LOGGED_BODY_BYTES = 64 * 1024;
 
+/**
+ * Responses whose request body is never read for the log: no token or a bad one, a missing scope,
+ * or over the rate limit. A caller who is turned away costs no parsing.
+ */
+const UNREAD_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
+
 const REPO_URL = "https://github.com/davidyapcc/malaysia-payroll-mcp";
 
-/** The subset of Cloudflare's rate-limit binding the handler uses, so tests can pass a fake. */
+/** The subset of Cloudflare's rate-limit binding the endpoint uses, so tests can pass a fake. */
 export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 /**
  * One log line per request. It never holds a request or response body: salary and age are personal
- * data under PDPA even though nothing is stored (docs/architecture.md, "no bodies in logs").
+ * data under PDPA even though nothing is stored (docs/architecture.md, "no bodies in logs"). Nor does
+ * it hold who called.
  */
 export interface RequestLog {
   path: string;
@@ -28,41 +35,21 @@ export interface RequestLog {
   target?: string;
   status: number;
   ms: number;
-  rateLimited?: boolean;
 }
 
-export interface HttpHandlerOptions {
-  /** Per-client limiter, keyed by the caller's IP. Without one, nothing is limited. */
-  rateLimiter?: RateLimiter | undefined;
+export type Fetch = (request: Request) => Promise<Response>;
+
+export interface RequestLogOptions {
   /** Receives one entry per request. Defaults to `console.log` of the entry as JSON. */
   log?: (entry: RequestLog) => void;
   /** Clock for latency, in milliseconds. */
   now?: () => number;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-  "access-control-allow-headers":
-    "authorization, content-type, accept, last-event-id, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name",
-  "access-control-expose-headers": "mcp-session-id, mcp-protocol-version, www-authenticate",
-  "access-control-max-age": "86400",
-};
-
-function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body, null, 2), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...headers },
-  });
-}
-
-function withCors(response: Response): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(CORS_HEADERS)) headers.set(name, value);
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
   });
 }
 
@@ -92,13 +79,12 @@ async function readTextUpTo(
 }
 
 /**
- * The JSON-RPC method and its tool or resource, read from a clone so the body stays readable.
- * A body over `MAX_LOGGED_BODY_BYTES` is not read to the end: the SDK applies its own cap after this.
+ * The JSON-RPC method and its tool or resource, from a copy of the request taken before the Worker
+ * read it. A body over `MAX_LOGGED_BODY_BYTES` is not read to the end: the SDK applies its own cap.
  */
-async function describeRpc(request: Request): Promise<Pick<RequestLog, "rpcMethod" | "target">> {
-  if (request.method !== "POST") return {};
+async function describeRpc(copy: Request): Promise<Pick<RequestLog, "rpcMethod" | "target">> {
   try {
-    const text = await readTextUpTo(request.clone().body, MAX_LOGGED_BODY_BYTES);
+    const text = await readTextUpTo(copy.body, MAX_LOGGED_BODY_BYTES);
     if (text === undefined) return {};
     const body: unknown = JSON.parse(text);
     if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
@@ -119,63 +105,40 @@ async function describeRpc(request: Request): Promise<Pick<RequestLog, "rpcMetho
   }
 }
 
-/** The caller's address as Cloudflare reports it, for the rate-limit key. */
-function clientKey(request: Request): string {
-  return request.headers.get("cf-connecting-ip") ?? "unknown";
+function tooManyRequests(): Response {
+  return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60" });
 }
 
 /**
- * The remote entry's whole request handling, kept out of `src/entry/` so it is tested in Node:
- * `GET /` describes the server, `GET /health` reports the version, and `/mcp` serves MCP over
- * stateless HTTP (2026-07-28 requests, and 2025-era requests through the SDK's stateless fallback).
+ * Limits, per IP, the requests named in `limited` (as "METHOD /path"): the ones that make the OAuth
+ * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
+ * daily quota, because the limiter's longest window is a minute (ADR 0008).
  */
-export function createHttpHandler(
-  factory: McpServerFactory,
-  options: HttpHandlerOptions = {},
-): (request: Request) => Promise<Response> {
-  const mcp = createMcpHandler(factory);
+export function withIpRateLimit(
+  inner: Fetch,
+  rateLimiter: RateLimiter | undefined,
+  limited: ReadonlySet<string>,
+): Fetch {
+  return async (request) => {
+    if (rateLimiter && limited.has(`${request.method} ${new URL(request.url).pathname}`)) {
+      const key = `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+      if (!(await rateLimiter.limit({ key })).success) return tooManyRequests();
+    }
+    return inner(request);
+  };
+}
+
+function isMcpPost(request: Request): boolean {
+  return request.method === "POST" && new URL(request.url).pathname === MCP_PATH;
+}
+
+/**
+ * Wraps the whole Worker, OAuth included, so every response is logged once: the 401 challenges
+ * and token requests the OAuth library answers as well as the MCP calls behind it.
+ */
+export function withRequestLog(inner: Fetch, options: RequestLogOptions = {}): Fetch {
   const log = options.log ?? ((entry: RequestLog) => console.log(JSON.stringify(entry)));
   const now = options.now ?? (() => Date.now());
-
-  async function route(request: Request, entry: RequestLog): Promise<Response> {
-    const { pathname } = new URL(request.url);
-
-    if (pathname === MCP_PATH) {
-      if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
-      // The limiter runs before the body is read, so a caller over the limit costs no parsing.
-      if (
-        options.rateLimiter &&
-        !(await options.rateLimiter.limit({ key: clientKey(request) })).success
-      ) {
-        entry.rateLimited = true;
-        return withCors(
-          json({ error: "Too many requests. Try again in a minute." }, 429, {
-            "retry-after": "60",
-          }),
-        );
-      }
-      Object.assign(entry, await describeRpc(request));
-      return withCors(await mcp.fetch(request));
-    }
-
-    if (request.method !== "GET")
-      return json({ error: "Method not allowed." }, 405, { allow: "GET" });
-    if (pathname === "/") {
-      return json({
-        name: SERVER_NAME,
-        version: VERSION,
-        description:
-          "MCP server for Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS, MTD/PCB), with a citation behind every number.",
-        mcpEndpoint: MCP_PATH,
-        docs: REPO_URL,
-        privacy: "Nothing you send is stored, and request bodies are never logged.",
-        disclaimer: "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN.",
-      });
-    }
-    if (pathname === "/health") return json({ status: "ok", version: VERSION });
-    return json({ error: "Not found." }, 404);
-  }
-
   return async (request) => {
     const started = now();
     const entry: RequestLog = {
@@ -184,13 +147,61 @@ export function createHttpHandler(
       status: 500,
       ms: 0,
     };
+    // Copied before the Worker reads the body, and read only once the request was let through.
+    const copy = isMcpPost(request) ? request.clone() : undefined;
+    let isServed = false;
     try {
-      const response = await route(request, entry);
+      const response = await inner(request);
       entry.status = response.status;
+      isServed = !UNREAD_STATUSES.has(response.status);
       return response;
     } finally {
+      if (copy !== undefined) {
+        if (isServed) Object.assign(entry, await describeRpc(copy));
+        else void Promise.allSettled([copy.body?.cancel()]);
+      }
       entry.ms = now() - started;
       log(entry);
     }
   };
+}
+
+/**
+ * The MCP endpoint itself: stateless HTTP for 2026-07-28 requests, and 2025-era requests through
+ * the SDK's stateless fallback. `callerKey` is who the rate limit counts against: the signed-in
+ * user, once OAuth has validated the token.
+ */
+export function createMcpRoute(
+  factory: McpServerFactory,
+  options: { rateLimiter?: RateLimiter | undefined } = {},
+): (request: Request, callerKey: string) => Promise<Response> {
+  const mcp = createMcpHandler(factory);
+  return async (request, callerKey) => {
+    if (options.rateLimiter && !(await options.rateLimiter.limit({ key: callerKey })).success) {
+      return tooManyRequests();
+    }
+    return mcp.fetch(request);
+  };
+}
+
+/** `GET /` describes the server and `GET /health` reports the version. Anything else is a 404 or 405. */
+export function siteRoute(request: Request): Response {
+  if (request.method !== "GET")
+    return json({ error: "Method not allowed." }, 405, { allow: "GET" });
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") {
+    return json({
+      name: SERVER_NAME,
+      version: VERSION,
+      description:
+        "MCP server for Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS, MTD/PCB), with a citation behind every number.",
+      mcpEndpoint: MCP_PATH,
+      auth: "OAuth 2.1. Your MCP client asks you to sign in with GitHub.",
+      docs: REPO_URL,
+      privacy: "Nothing you send is stored, and request bodies are never logged.",
+      disclaimer: "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN.",
+    });
+  }
+  if (pathname === "/health") return json({ status: "ok", version: VERSION });
+  return json({ error: "Not found." }, 404);
 }
