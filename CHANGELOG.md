@@ -2,6 +2,14 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+No tool results changed.
+
+### Added
+
+- A remote endpoint: the same server as a stateless Cloudflare Worker at `/mcp`, for the 2026-07-28 protocol revision and 2025-era clients, with a per-IP rate limit and logs that never hold request or response bodies ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). `pnpm dev:worker` runs it locally and `pnpm deploy:worker` deploys it. CI bundles the Worker on every PR. Nothing changes for stdio users.
+
 ## 0.3.0 (2026-11-22)
 
 No tool results changed: every number the server returns is the same as in 0.2.0.

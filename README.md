@@ -102,6 +102,15 @@ returns the following (amounts in RM, output from a real run):
 - [Golden test cases](docs/golden-cases.md), worked by hand from those sources
 - [Rate tables](docs/data/) as CSV, the source of truth for every lookup
 
+## Remote endpoint
+
+The server can also run as a stateless remote MCP endpoint on a Cloudflare Worker, for clients that can't start a local process, such as custom connectors in claude.ai or ChatGPT ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). It serves `/mcp` to clients on the 2026-07-28 protocol revision and to 2025-era clients, rate-limits each IP, and logs only the tool name, status and latency. **Nothing you send is stored, and request and response bodies are never logged.**
+
+```sh
+pnpm dev:worker      # local Worker on http://localhost:8787/mcp
+pnpm deploy:worker   # deploy to your Cloudflare account (run `pnpm exec wrangler login` first)
+```
+
 ## Development
 
 Needs Node 24 or later and pnpm (the version is pinned in `package.json`).

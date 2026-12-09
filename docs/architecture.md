@@ -4,7 +4,7 @@ Status: design decided Oct 24, 2026, after an architecture review; partly built.
 
 The goal is statutory payroll numbers an agent can rely on: correct, traceable to an official source, and tested. Where goals conflict, choose what someone can see and verify: tests, provenance and a citation behind every number.
 
-**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including the hosted endpoint.
+**Built today:** `calculate_epf`, `calculate_socso_eis`, `calculate_mtd`, `calculate_net_pay`, the rate tables and their resources, the stdio entry point, the remote Worker entry point (ADR 0007), the two-layer agent eval (`evals/`), CI for lint, types, generated tables, tests and agent evals, and the tag-triggered publish workflow for npm and the MCP Registry. **Planned, not built:** everything marked "planned" below, including OAuth on the hosted endpoint and deploying it from CI.
 
 ## Repository layout
 
@@ -43,9 +43,11 @@ malaysia-payroll-mcp/
 │   │   ├── server.ts          # registers tools and resources
 │   │   ├── tools/*.ts         # zod schemas plus thin adapters into core
 │   │   └── resources.ts       # tables exposed as resources
+│   ├── http/
+│   │   └── handler.ts         # remote endpoint: /mcp, info page, health, rate limit, body-free logs
 │   └── entry/
 │       ├── stdio.ts           # bin entry for Claude Desktop and Claude Code
-│       └── worker.ts          # planned: Cloudflare Worker, streamable HTTP (v1.1)
+│       └── worker.ts          # Cloudflare Worker, stateless HTTP (ADR 0007)
 ├── test/
 │   ├── golden/cases.json      # one file, IDs match golden-cases.md
 │   └── *.test.ts
@@ -69,7 +71,7 @@ malaysia-payroll-mcp/
 
 **`core/` never imports from `mcp/`.** The calculations stay plain functions that can be tested without a server, and the MCP layer is a thin adapter on top. That keeps 100% core coverage cheap and lets a later country server reuse the core. Keep `money.ts`, `citation.ts` and `tables/loader.ts` free of Malaysia-specific logic, so they can move into a shared package if a second country happens.
 
-**Entry points are thin too.** `worker.ts` (planned) only wires the SDK's web-standard HTTP transport to the server. Moving to AWS Lambda later means adding a `lambda.ts` next to it, not changing the server.
+**Entry points are thin too.** `worker.ts` only hands each request to `src/http/handler.ts`, which wraps the SDK's web-standard `createMcpHandler`. Moving to AWS Lambda later means adding a `lambda.ts` next to it, not changing the server.
 
 ## Stack
 
@@ -83,7 +85,7 @@ malaysia-payroll-mcp/
 | Lint and format | Biome |
 | Tests | Vitest with v8 coverage |
 | Agent eval | `evals/run.ts` over `InMemoryTransport`. CI runs the agent and the judge on OpenAI `gpt-4o`. The Anthropic adapter (`claude-haiku-4-5`) is tested against mocks only and hasn't run live (ADR 0004). Locally, the agent and judge can run on open-weight models through Ollama (ADR 0005) |
-| Hosting (planned, v1.1) | Cloudflare Workers. AWS Lambda may be tried later as a learning exercise. |
+| Hosting | Cloudflare Workers Free, deployed with `wrangler` (ADR 0007). AWS Lambda may be tried later as a learning exercise. |
 
 ## Key design decisions
 
@@ -105,7 +107,7 @@ malaysia-payroll-mcp/
 
 **Stateless, no auth, no storage.** Nothing is kept between calls.
 
-**Hosted endpoint (planned): no bodies in logs.** Salary and age are personal data under PDPA even when nothing is stored. The Worker logs only the tool name, status and latency, never request or response bodies, and it rate-limits per IP. The README has a short privacy note saying so.
+**Hosted endpoint: no bodies in logs.** Salary and age are personal data under PDPA even when nothing is stored. The Worker logs only the tool name, status and latency, never request or response bodies, and it rate-limits per IP. The README has a short privacy note saying so.
 
 **A disclaimer in every response.** Each tool result has a short field: not tax advice, not verified by KWSP, PERKESO or LHDN, fixed salaries only.
 
@@ -142,7 +144,7 @@ Releases are tagged on GitHub. `.github/workflows/publish.yml` publishes each ve
 - **Versioning.** A new rate table is a minor version. So is any fix that changes a number, with a "results changed" note in the release notes, never a quiet patch. A schema change that breaks callers is a major version. Patch versions cover everything else.
 - **Publishing.** Pushing a version tag (a bare number such as `0.2.0`, no `v` prefix) runs `publish.yml`. It checks the tag equals the version in `package.json` and `server.json`, runs `pnpm check`, then publishes to npm through trusted publishing (OIDC, needs `id-token: write`, provenance is automatic), then to the MCP Registry with `mcp-publisher login github-oidc`. No npm token is stored. The first npm publish is probably manual, so trusted publishing can be configured on an existing package. Publish runs on Node 24.
 - **Registry identity.** `server.json` `name` and `package.json` `mcpName` are both `io.github.davidyapcc/malaysia-payroll-mcp`. A release bumps the version in four places: `package.json`, `src/version.ts` and both `version` fields in `server.json`. `test/server-json.test.ts` and `test/version.test.ts` fail if they drift, and the publish workflow checks the tag against `package.json` before running them. The Registry is still in preview and may reset, so don't treat the listing as permanent.
-- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint, which works as an authless custom connector in claude.ai (paid plans).
+- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until OAuth lands.
 - **Dependencies.** Dependabot, weekly, minor and patch updates grouped into one PR. CI alone decides whether it merges. Dependabot PRs skip the eval job, because they can't read repo secrets, and a skipped job reports as passing.
 
 ## Open decisions
