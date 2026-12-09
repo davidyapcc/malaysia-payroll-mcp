@@ -26,8 +26,16 @@ The gate compares one run's numbers with fixed thresholds. A run where some answ
 - Adaptive thinking is on by default and counts against `max_tokens`. The adapter sends `output_config.effort` (`low` by default, `EVAL_ANTHROPIC_EFFORT` to change it, `off` for models without effort) and adds 4,096 tokens of headroom so thinking can't cut the answer short. Only generated tokens are billed.
 - The default Anthropic model moves from `claude-haiku-4-5` to `claude-haiku-5-5`.
 
+## First live run (2026-12-09, Haiku 5.5 agent and judge, low effort)
+
+The run went to the fallback because OpenAI returned 429. Results: Layer 1 30/34, rubric mean 4.62, 0 hallucinated citations, 0 agent or judge errors, all 6 seeded controls caught. As judge, Haiku 5.5 is good enough. The gate failed for two reasons, and neither one called for lowering a threshold:
+
+- **Four correct answers failed Layer 1 (SOC-06, NP-02, NP-03, NP-04) because of the grader.** Haiku put the figures in Markdown tables with Employee and Employer columns. The party-attribution check read each line on its own, so a row like `| EPF | RM 550.00 | RM 650.00 |` named no party. The check now reads a table's party columns. A table with its columns swapped still fails. These answers are kept as test fixtures.
+- **SOC-05 failed because Haiku answered from its own knowledge.** It knew foreign workers can't opt out of SKBBK, so it called the tool with `covered` instead of passing the user's `opted_out`. The explanation it gave was right, but the refusal came from the model, not the tool, and a model's own idea of a statutory rule is exactly what this eval guards against. The agent prompt now says to pass the user's stated inputs as given and explain any error the tools return. This applies to every model. The case stays strict.
+
 ## Consequences
 
-- Haiku 5.5 has not been through this eval yet. The thresholds were tuned on `gpt-4o`. If Haiku misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token); if it fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay.
+- The thresholds were tuned on `gpt-4o`. If a later Haiku run misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token). If Haiku fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay.
+- The agent prompt change has not been re-run on `gpt-4o` yet: the OpenAI project is at its spend limit.
 - While the OpenAI spend limit is reached, every run uses Claude. The Anthropic key should have its own spend limit in the Claude Console.
 - `EVAL_AGENT_IMPL=agents-sdk` has no Anthropic model, so the fallback applies to the default loop agent only.
