@@ -8,6 +8,11 @@ const tableAnswers = JSON.parse(
   readFileSync(new URL("./fixtures/table-answers.json", import.meta.url), "utf8"),
 ) as Record<string, string>;
 
+/** The NP-05 answer from the Claude Haiku 5.5 fallback run on 2026-12-17 (PR #46). */
+const notCoveredAnswers = JSON.parse(
+  readFileSync(new URL("./fixtures/haiku-not-covered-answers.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+
 function evalCase(id: string): EvalCase {
   const found = loadEvalCases().find((c) => c.id === id);
   if (found === undefined) throw new Error(`Missing eval case ${id}`);
@@ -101,6 +106,37 @@ describe("party attribution in Markdown tables", () => {
       "| SOCSO | RM 14.75 | RM 51.65 |",
     ].join("\n");
     expect(grade("SOC-06", table).hasValidProse).toBe(false);
+  });
+
+  it.each(["not covered", "not applicable", "not payable"])(
+    "reads '%s' under the Employee and Employer columns as a zero EIS share",
+    (phrase) => {
+      const np05 = notCoveredAnswers["NP-05"];
+      if (np05 === undefined) throw new Error("Missing NP-05 answer");
+      const eisRow = `| EIS | ${phrase} | ${phrase} |`;
+      const result = grade("NP-05", np05.replace("| EIS | not covered | not covered |", eisRow));
+      expect(result.missingAmounts).toEqual([]);
+      expect(result.hasValidProse).toBe(true);
+    },
+  );
+
+  it("does not read 'not applicable' or 'not covered' in a sentence as a zero amount", () => {
+    const wrongPcb = "PCB due is RM25.00. Zakat and TP1 reliefs are not applicable here.";
+    const wrongSkbbk = [
+      "- SOCSO: employee RM14.75, employer RM51.65",
+      "- SKBBK: RM22.15, paid by the employee alone",
+      "Overtime and bonuses are not covered by this calculation.",
+    ].join("\n");
+    expect(grade("MTD-03", wrongPcb).missingAmounts).toEqual([0]);
+    expect(grade("SOC-06", wrongSkbbk).missingAmounts).toEqual([0]);
+  });
+
+  it("still fails that answer when the EIS row states no zero at all", () => {
+    const np05 = notCoveredAnswers["NP-05"];
+    if (np05 === undefined) throw new Error("Missing NP-05 answer");
+    const withoutZeros = np05.replace("| EIS | not covered | not covered |", "| EIS | – | – |");
+    expect(withoutZeros).not.toBe(np05);
+    expect(grade("NP-05", withoutZeros).hasValidProse).toBe(false);
   });
 
   it("accepts the live SOC-05 answer, which says PERKESO doesn't allow the opt-out", () => {
