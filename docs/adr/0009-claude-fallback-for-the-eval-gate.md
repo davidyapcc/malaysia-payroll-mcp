@@ -71,6 +71,8 @@ So the passes above were luck, as "Third live run" warned. The user decided to m
 
 The first Sonnet run (PR #49) had 0 hallucinated citations and caught all 6 controls, but Layer 1 scored 29/34. All five misses were correct answers the grader misread. Four net-pay answers used one table per party, titled "| Employee deductions | RM |", and the grader only knew tables with Employee and Employer columns. One disclaimer said "isn't tax or legal advice". Both are fixed, and the answers are fixtures.
 
+Sonnet did not end the random failures. PR #49 ran the eval six times on Sonnet: two runs passed, two failed on grader gaps (the first run above, and SOC-05's "Only local employees can opt out", now fixed), and two failed on a hallucination flag. On EPF-04 it explained that the employer pays 12%, "not 13%", above RM 5,000. On LHDN-EX2 it said the three children are claimed at RM 2,000 each, which is the same child relief Haiku added. Both statements are true, but no tool returns them, so the judge was right to flag them. The fix is for the tools to state these rules, not to loosen the gate.
+
 A fallback run's agent now costs several times what it did. The fallback should still be rare: the OpenAI spend limit is what keeps sending runs to it.
 
 ## Consequences
