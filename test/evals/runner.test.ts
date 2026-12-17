@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadSeededControls, type SeededControl } from "../../evals/controls.js";
-import type { EvalCase } from "../../evals/grading.js";
+import type { CaseEvaluation, EvalCase } from "../../evals/grading.js";
 import {
   createOpenAiClient,
   type LlmClient,
   type MessagesCreateParams,
   type MessagesResponseLike,
 } from "../../evals/providers.js";
-import { runCli } from "../../evals/run.js";
+import { failedAnswerLines, runCli } from "../../evals/run.js";
 import { loadEvalCases, runEvalSuite, writeScorecardFiles } from "../../evals/runner.js";
 import { buildScorecard, DEFAULT_THRESHOLDS } from "../../evals/scorecard.js";
 import {
@@ -19,6 +19,8 @@ import {
   cleanVerdictJson,
   createFakeLlm,
   judgeCaseId,
+  makeCaseEvaluation,
+  makeLayer1,
 } from "./helpers.ts";
 
 const TEST_CONCURRENCY = 5;
@@ -378,6 +380,43 @@ describe("scorecard file output and CLI exit codes", () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("failedAnswerLines", () => {
+  const scorecardWith = (cases: readonly CaseEvaluation[]) =>
+    buildScorecard({ cases, controls: [], agentModel: "mock-agent", judgeModel: "mock-judge" });
+  const caseOf = (id: string, isPassed: boolean, agentError: string | null = null) =>
+    makeCaseEvaluation({
+      id,
+      finalAnswer: `answer of ${id}`,
+      layer1: makeLayer1({ isPassed }),
+      agentError,
+    });
+
+  it("prints the final answer of each case that failed Layer 1, in a collapsed log group", () => {
+    const lines = failedAnswerLines(
+      scorecardWith([caseOf("EPF-01", false), caseOf("EPF-02", true), caseOf("NP-04", false)]),
+    );
+    expect(lines).toEqual([
+      "::group::Final answers of the cases that failed Layer 1",
+      "----- EPF-01 -----",
+      "answer of EPF-01",
+      "----- NP-04 -----",
+      "answer of NP-04",
+      "::endgroup::",
+    ]);
+  });
+
+  it("lists the failed cases of a run whose gate still passes", () => {
+    const scorecard = scorecardWith([caseOf("EPF-01", false), caseOf("EPF-02", true)]);
+    expect(scorecard.isGatePassed).toBe(true);
+    expect(failedAnswerLines(scorecard)).toContain("answer of EPF-01");
+  });
+
+  it("prints nothing when no case failed, or the only failure is an agent error", () => {
+    expect(failedAnswerLines(scorecardWith([caseOf("EPF-02", true)]))).toEqual([]);
+    expect(failedAnswerLines(scorecardWith([caseOf("EPF-01", false, "timeout")]))).toEqual([]);
   });
 });
 

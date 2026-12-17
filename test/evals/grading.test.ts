@@ -304,6 +304,14 @@ describe("Layer 1: argument canonicalization and number matching", () => {
     for (const prose of [
       "PERKESO doesn't allow foreign workers to opt out.",
       "The Act does not permit opting out for foreign workers.",
+      // Claude Haiku's wording on the fallback run of 2026-12-17.
+      "The SKBBK opt-out is unavailable for non-Malaysian workers without PR.",
+      "Opting out is unavailable to foreign workers.",
+      "The opt-out isn't open to foreign workers.",
+      "Opt-outs aren't open to foreign workers.",
+      "Foreign workers are ineligible to opt out.",
+      "Foreign workers aren't allowed to opt out.",
+      "A foreign worker isn't permitted to opt out.",
     ]) {
       const negatedAllow = evaluateLayer1(
         soc05,

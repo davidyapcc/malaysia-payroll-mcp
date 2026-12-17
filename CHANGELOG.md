@@ -2,6 +2,14 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+### Changed
+
+- Agent eval: a refusal that says the opt-out is "unavailable" or "not open to" someone, or that someone is "ineligible" to opt out, now counts as explaining it. Claude Haiku words it the first way on the fallback run. "Aren't" and the plural "opt-outs" count too.
+- Agent eval: "isn't allowed to opt out" and "aren't permitted to opt out" no longer count as saying the opt-out is allowed. Only "not" was read as a negation before.
+- Agent eval: the CI log prints the final answer of each case that failed Layer 1, in a collapsed group, so a grader fix can use the exact wording as a test fixture. It does this on a passing run too, since the gate allows two misses.
+
 ## 0.4.1 (2026-12-10)
 
 No tool results changed, and the npm package's code is the same as in 0.4.0. This release only adds registry metadata.
