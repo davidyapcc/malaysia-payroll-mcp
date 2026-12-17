@@ -118,6 +118,17 @@ describe("party attribution in Markdown tables", () => {
     }
   });
 
+  it("reads a table titled 'Deductions from the employee' as the employee's", () => {
+    const live = sonnetAnswers["NP-05-deductions-from"];
+    if (live === undefined) throw new Error("Missing Sonnet answer NP-05-deductions-from");
+    expect(grade("NP-05", live).missingAmounts).toEqual([]);
+    const bothParties = live.replace(
+      "| Deductions from the employee | RM |",
+      "| Deductions from the employee and employer | RM |",
+    );
+    expect(grade("NP-05", bothParties).hasValidProse).toBe(false);
+  });
+
   it("still fails the Sonnet NP-01 answer with its two tables' titles swapped", () => {
     const live = sonnetAnswers["NP-01"];
     if (live === undefined) throw new Error("Missing Sonnet answer NP-01");

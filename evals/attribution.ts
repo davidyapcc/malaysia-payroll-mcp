@@ -201,6 +201,13 @@ const PARTY_COLUMN_RE = /^[\s*_]*(employee|employer)s?\b/i;
 
 type PartyColumns = readonly (AmountParty | null)[];
 
+/** The one party a table's first header cell names anywhere ("Deductions from the employee"). */
+function tableTitleParty(cell: string): AmountParty | null {
+  const parties = new Set(partyMentionsOf(cell).map((mention) => mention.party));
+  const [only] = parties;
+  return parties.size === 1 && only !== undefined ? only : null;
+}
+
 interface TableAttributionState extends AttributionState {
   /** Party of each column of the table being read, or null outside a table with party columns. */
   readonly columns: PartyColumns | null;
@@ -212,8 +219,8 @@ function tableCells(line: string): string[] {
 
 /**
  * The party each header cell names, or null when the row is not a header with a party column. A
- * header whose first cell alone names a party ("| Employee deductions | RM |") titles the whole
- * table, so every column belongs to that party.
+ * header whose first cell alone names a party ("| Employee deductions | RM |", "| Deductions from
+ * the employee | RM |") titles the whole table, so every column belongs to that party.
  */
 function partyColumnsOf(line: string): PartyColumns | null {
   if (amountMentionsOf(line).length > 0) return null;
@@ -222,7 +229,10 @@ function partyColumnsOf(line: string): PartyColumns | null {
     return party === "employee" || party === "employer" ? party : null;
   });
   const [first, ...rest] = columns;
-  if (first != null && rest.every((party) => party === null)) return columns.map(() => first);
+  if (rest.every((party) => party === null)) {
+    const title = first ?? tableTitleParty(tableCells(line)[0] ?? "");
+    if (title !== null) return columns.map(() => title);
+  }
   return columns.some((party) => party !== null) ? columns : null;
 }
 
