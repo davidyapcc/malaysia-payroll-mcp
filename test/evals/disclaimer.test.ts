@@ -26,6 +26,12 @@ describe("hasDisclaimer", () => {
     expect(result).toBe(true);
   });
 
+  it("accepts the contracted 'isn't tax or legal advice' from the Sonnet run on 2026-12-17", () => {
+    const finalAnswer =
+      "This isn't tax or legal advice, and KWSP, PERKESO and LHDN haven't verified it. It covers fixed monthly salaries only.";
+    expect(hasDisclaimer(finalAnswer)).toBe(true);
+  });
+
   it("matches regardless of case", () => {
     // Arrange
     const finalAnswer = "NOT LEGAL ADVICE. FIXED MONTHLY SALARIES ONLY.";

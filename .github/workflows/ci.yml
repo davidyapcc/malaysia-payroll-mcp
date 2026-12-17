@@ -75,7 +75,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" | grep -Eq '^(src/|evals/|test/golden/cases\.json$|package\.json$|pnpm-lock\.yaml$)'; then
+          elif git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" | grep -Eq '^(src/|evals/|test/golden/cases\.json$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -103,7 +103,9 @@ jobs:
           # Used only when OpenAI fails the probe (401/403/429/5xx or no connection), before the run or
           # after a run that ended with errors. A missing key means no fallback, not a failure.
           EVAL_FALLBACK_PROVIDER: anthropic
-          EVAL_FALLBACK_AGENT_MODEL: claude-haiku-5-5
+          # The agent runs on Sonnet: Haiku 5.5 hallucinated a Category 3 spouse relief on LHDN-EX2/EX3
+          # in several runs, which fails the zero-hallucination gate. Haiku stays the judge (ADR 0009).
+          EVAL_FALLBACK_AGENT_MODEL: claude-sonnet-5-5
           EVAL_FALLBACK_JUDGE_MODEL: claude-haiku-5-5
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: pnpm eval

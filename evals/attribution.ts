@@ -8,6 +8,11 @@ export const AMOUNT_TOLERANCE = 1e-6;
 const RM_PREFIXED_RE = /(?:RM|MYR)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d%]|\.\d)/gi;
 const DECIMAL_MONEY_RE = /(?<![.\d-])(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d%]|\.\d)/g;
 const ZERO_WORD_RE = /(?<!\bnot\s+)\b(?:nil|exempt(?:ed)?|zero|pays?\s+nothing)\b/gi;
+/**
+ * A party-column cell that says only "not covered" (EIS for a foreign worker) is a zero share. In a
+ * sentence the same words are too common to count: "reliefs are not applicable" states no amount.
+ */
+const ZERO_CELL_RE = /^[\s*_]*not\s+(?:covered|applicable|payable)[\s*_]*$/i;
 
 /**
  * Checks whether a statutory RM figure appears in natural-language prose, matching RM-prefixed
@@ -201,50 +206,83 @@ const PARTY_COLUMN_RE = /^[\s*_]*(employee|employer)s?\b/i;
 
 type PartyColumns = readonly (AmountParty | null)[];
 
+/** The one party a table's first header cell names anywhere ("Deductions from the employee"). */
+function tableTitleParty(cell: string): AmountParty | null {
+  const parties = [...new Set(partyMentionsOf(cell).map((mention) => mention.party))];
+  return parties.length === 1 ? (parties[0] as AmountParty) : null;
+}
+
+/** The party a cell starts with ("Employer EPF", "**Employee**"), or null. */
+function leadingPartyOf(cell: string): AmountParty | null {
+  const party = PARTY_COLUMN_RE.exec(cell)?.[1]?.toLowerCase();
+  return party === "employee" || party === "employer" ? party : null;
+}
+
 interface TableAttributionState extends AttributionState {
   /** Party of each column of the table being read, or null outside a table with party columns. */
   readonly columns: PartyColumns | null;
+  /** Whether the line before was a table row, so the next row is not the table's first. */
+  readonly isInTable: boolean;
 }
 
 function tableCells(line: string): string[] {
   return line.trim().slice(1, -1).split("|");
 }
 
-/** The party each header cell names, or null when the row is not a header with a party column. */
-function partyColumnsOf(line: string): PartyColumns | null {
+function firstCellOf(line: string): string {
+  return tableCells(line).slice(0, 1).join("");
+}
+
+/**
+ * The party each header cell names, or null when the row is not a header with a party column. When
+ * only the first cell can name a party, it titles the whole table ("| Employee deductions | RM |",
+ * "| Deductions from the employee | RM |"), so every column belongs to that party. Only a table's
+ * first row can be a title: a later row that names a party is a row.
+ */
+function partyColumnsOf(line: string, isFirstRow: boolean): PartyColumns | null {
   if (amountMentionsOf(line).length > 0) return null;
-  const columns = tableCells(line).map((cell): AmountParty | null => {
-    const party = PARTY_COLUMN_RE.exec(cell)?.[1]?.toLowerCase();
-    return party === "employee" || party === "employer" ? party : null;
-  });
-  return columns.some((party) => party !== null) ? columns : null;
+  const columns = tableCells(line).map(leadingPartyOf);
+  if (columns.slice(1).some((party) => party !== null)) return columns;
+  const title = isFirstRow ? tableTitleParty(firstCellOf(line)) : null;
+  return title === null ? null : columns.map(() => title);
+}
+
+/** Whether the header titled the whole table as one party's, rather than naming party columns. */
+function isTitled(columns: PartyColumns): boolean {
+  return columns.every((party) => party !== null && party === columns[0]);
 }
 
 /**
  * Attributes a row under Employee/Employer columns: an amount belongs to its column's party. A cell
- * outside the party columns, such as the row label, is read as prose of its own.
+ * outside the party columns, such as the row label, is read as prose of its own. In a table titled
+ * with one party, a row whose label starts with a party ("Employer EPF") is that party's instead.
  */
 function attributeTableRow(
   state: TableAttributionState,
   line: string,
   columns: PartyColumns,
 ): TableAttributionState {
+  const rowParty = isTitled(columns) ? leadingPartyOf(firstCellOf(line)) : null;
   const rowAmounts = tableCells(line).flatMap((cell, index): AttributedAmount[] => {
-    const party = columns[index] ?? null;
+    const party = rowParty ?? columns[index] ?? null;
     if (party === null)
       return [...attributeLine({ lastParty: null, attributed: [] }, cell).attributed];
+    if (ZERO_CELL_RE.test(cell)) return [{ value: 0, parties: [party] }];
     return amountMentionsOf(cell).map((amount) => ({ value: amount.value, parties: [party] }));
   });
   return { ...state, attributed: [...state.attributed, ...rowAmounts] };
 }
 
 function attributeLineOrRow(state: TableAttributionState, line: string): TableAttributionState {
-  if (!TABLE_ROW_RE.test(line)) return { ...attributeLine(state, line), columns: null };
+  if (!TABLE_ROW_RE.test(line)) {
+    return { ...attributeLine(state, line), columns: null, isInTable: false };
+  }
   if (TABLE_SEPARATOR_RE.test(line)) return state;
-  const header = partyColumnsOf(line);
-  if (header !== null) return { ...state, columns: header };
-  if (state.columns !== null) return attributeTableRow(state, line, state.columns);
-  return { ...attributeLine(state, line), columns: null };
+  const inTable = { ...state, isInTable: true };
+  const header = partyColumnsOf(line, !state.isInTable);
+  if (header !== null) return { ...inTable, columns: header };
+  if (state.columns !== null) return attributeTableRow(inTable, line, state.columns);
+  return { ...attributeLine(state, line), columns: null, isInTable: true };
 }
 
 /**
@@ -256,6 +294,7 @@ export function attributeAmounts(prose: string): readonly AttributedAmount[] {
     lastParty: null,
     attributed: [],
     columns: null,
+    isInTable: false,
   }).attributed;
 }
 

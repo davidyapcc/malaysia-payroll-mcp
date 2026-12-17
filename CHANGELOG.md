@@ -7,8 +7,15 @@ Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-
 ### Changed
 
 - `calculate_epf` and `calculate_mtd` explain more, with no change to any number. EPF's rule now names the rates behind the band amounts (11% employee; employer 13% up to RM5,000, 12% above, for Part A; Parts C and E likewise) and which one the salary gets. A test checks them against every row of the schedule. MTD's rule lists the reliefs subtracted from P: individual, spouse, RM2,000 per child and TP1. Agents explaining the result can now cite these instead of stating them from memory.
+- Agent eval: in CI, the Claude fallback runs the agent on `claude-sonnet-5-5` instead of Haiku 5.5, which kept inventing a Category 3 spouse relief. The judge stays on Haiku 5.5 (ADR 0009).
+- Agent eval: a table whose first header cell alone names a party ("| Employee deductions | RM |", "| Deductions from the employee | RM |") counts its amounts as that party's, and "isn't tax or legal advice" counts as the disclaimer. Both came from correct Sonnet 5.5 answers.
+- Agent eval: only a table's first row can title it. In a titled table, a row that starts with a party ("Employer EPF") is that party's, and a header that names both parties titles nothing.
+- Agent eval: "Only local employees can opt out" no longer counts as affirming the opt-out for a foreign worker. "Only if PERKESO approves you can opt out" still does.
+- Agent eval: a curly apostrophe ("isn’t allowed to opt out", "can’t opt out") reads the same as a straight one in the refusal and disclaimer checks.
+- Agent eval: a PR that changes `.github/workflows/ci.yml` runs the eval too, since that file holds the eval's models and settings.
 - Agent eval: a refusal that says the opt-out is "unavailable" or "not open to" someone, or that someone is "ineligible" to opt out, now counts as explaining it. Claude Haiku words it the first way on the fallback run. "Aren't" and the plural "opt-outs" count too.
 - Agent eval: "isn't allowed to opt out" and "aren't permitted to opt out" no longer count as saying the opt-out is allowed. Only "not" was read as a negation before.
+- Agent eval: a table cell under the Employee or Employer column that says only "not covered", "not applicable" or "not payable" counts as a zero share, so a table that marks EIS "not covered" for a foreign worker passes. The same words in a sentence do not count.
 - Agent eval: the CI log prints the final answer of each case that failed Layer 1, in a collapsed group, so a grader fix can use the exact wording as a test fixture. It does this on a passing run too, since the gate allows two misses.
 
 ## 0.4.1 (2026-12-10)
