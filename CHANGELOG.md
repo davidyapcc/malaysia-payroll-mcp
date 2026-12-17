@@ -6,6 +6,8 @@ Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-
 
 ### Changed
 
+- Agent eval: in CI, the Claude fallback runs the agent on `claude-sonnet-5-5` instead of Haiku 5.5, which kept inventing a Category 3 spouse relief. The judge stays on Haiku 5.5 (ADR 0009).
+- Agent eval: a PR that changes `.github/workflows/ci.yml` runs the eval too, since that file holds the eval's models and settings.
 - Agent eval: a refusal that says the opt-out is "unavailable" or "not open to" someone, or that someone is "ineligible" to opt out, now counts as explaining it. Claude Haiku words it the first way on the fallback run. "Aren't" and the plural "opt-outs" count too.
 - Agent eval: "isn't allowed to opt out" and "aren't permitted to opt out" no longer count as saying the opt-out is allowed. Only "not" was read as a negation before.
 - Agent eval: the CI log prints the final answer of each case that failed Layer 1, in a collapsed group, so a grader fix can use the exact wording as a test fixture. It does this on a passing run too, since the gate allows two misses.

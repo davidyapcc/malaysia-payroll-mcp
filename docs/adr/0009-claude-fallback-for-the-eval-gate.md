@@ -1,12 +1,12 @@
 # The eval gate falls back to Claude, a whole run at a time
 
-Status: accepted, 2026-12-09.
+Status: accepted, 2026-12-09. Updated 2026-12-17: the fallback agent moved to `claude-sonnet-5-5` (see the last section).
 
 The CI gate (ADR 0004) runs the agent and the judge on OpenAI `gpt-4o`. On 2026-12-09 the OpenAI project hit its spend limit, every call returned 429, and the required "Agent eval" check failed on a pull request that changed no agent behaviour. The repository now also holds an Anthropic key, so Claude backs OpenAI up.
 
 ## Decision
 
-OpenAI stays the primary provider. `EVAL_FALLBACK_PROVIDER=anthropic` names the fallback, and `EVAL_FALLBACK_AGENT_MODEL` / `EVAL_FALLBACK_JUDGE_MODEL` pick its models (`claude-haiku-5-5` for both in CI).
+OpenAI stays the primary provider. `EVAL_FALLBACK_PROVIDER=anthropic` names the fallback, and `EVAL_FALLBACK_AGENT_MODEL` / `EVAL_FALLBACK_JUDGE_MODEL` pick its models (in CI, `claude-sonnet-5-5` for the agent since 2026-12-17 and `claude-haiku-5-5` for the judge).
 
 The fallback replaces the whole run, never single calls:
 
@@ -59,9 +59,21 @@ Layer 1 31/34, rubric mean 4.71, 0 hallucinated citations, all 6 controls caught
 
 One failure was a real miss, and it stands. NP-05 never states the RM 161.90 employer contributions total; it gives only the RM 5,161.90 employer cost.
 
+## Fallback agent moves to Sonnet (2026-12-17)
+
+The OpenAI project hit its spend limit again, so every run on PRs #46 to #48 used the fallback. Across four runs, Haiku 5.5 as agent kept failing in a different way each time:
+
+- Twice, a real hallucination failed the gate. On LHDN-EX2 it added "RM 6,000 relief for three children", which isn't in the tool output. On LHDN-EX3 it said Category 3 includes a working-spouse relief, which the tool output contradicts. That's the same error the second run above found, so it isn't a one-off.
+- Layer 1 misses that turned out to be grader gaps ("unavailable", "not covered") were fixed in #47 and #48. The CI log now prints each failed answer so the next one can become a fixture.
+- One miss was a real omission: NP-04/NP-05 left out the employer-contribution total.
+
+So the passes above were luck, as "Third live run" warned. The user decided to move the fallback agent to `claude-sonnet-5-5`. The judge stays on Haiku 5.5: it caught every seeded control in every run, and the judge runs on every case and control, so it's the more expensive seat. Effort stays `low`. Thresholds don't change.
+
+A fallback run's agent now costs several times what it did. The fallback should still be rare: the OpenAI spend limit is what keeps sending runs to it.
+
 ## Consequences
 
-- The thresholds were tuned on `gpt-4o`. If a later Haiku run misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token). If Haiku fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay.
+- The thresholds were tuned on `gpt-4o`. If a later Haiku run misses a seeded control as judge, the judge moves to `claude-sonnet-5-5` (about 20 times the price per token). If Haiku fails the agent checks, that is a finding about the model, recorded here, and the thresholds stay. That's what happened, and the agent moved to Sonnet (see above).
 - The new `skbbkStatus` description has not run on `gpt-4o` yet: the OpenAI project is at its spend limit.
 - While the OpenAI spend limit is reached, every run uses Claude. The Anthropic key should have its own spend limit in the Claude Console.
 - `EVAL_AGENT_IMPL=agents-sdk` has no Anthropic model, so the fallback applies to the default loop agent only.
