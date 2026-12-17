@@ -8,6 +8,11 @@ export const AMOUNT_TOLERANCE = 1e-6;
 const RM_PREFIXED_RE = /(?:RM|MYR)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d%]|\.\d)/gi;
 const DECIMAL_MONEY_RE = /(?<![.\d-])(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d%]|\.\d)/g;
 const ZERO_WORD_RE = /(?<!\bnot\s+)\b(?:nil|exempt(?:ed)?|zero|pays?\s+nothing)\b/gi;
+/**
+ * A party-column cell that says only "not covered" (EIS for a foreign worker) is a zero share. In a
+ * sentence the same words are too common to count: "reliefs are not applicable" states no amount.
+ */
+const ZERO_CELL_RE = /^[\s*_]*not\s+(?:covered|applicable|payable)[\s*_]*$/i;
 
 /**
  * Checks whether a statutory RM figure appears in natural-language prose, matching RM-prefixed
@@ -248,6 +253,7 @@ function attributeTableRow(
     const party = columns[index] ?? null;
     if (party === null)
       return [...attributeLine({ lastParty: null, attributed: [] }, cell).attributed];
+    if (ZERO_CELL_RE.test(cell)) return [{ value: 0, parties: [party] }];
     return amountMentionsOf(cell).map((amount) => ({ value: amount.value, parties: [party] }));
   });
   return { ...state, attributed: [...state.attributed, ...rowAmounts] };
