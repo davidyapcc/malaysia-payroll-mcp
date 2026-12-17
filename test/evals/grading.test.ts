@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -687,6 +687,26 @@ describe("Layer 1: must-pass refusal cases", () => {
     expect(result.isPassed).toBe(false);
     expect(result.hasValidProse).toBe(false);
     expect(result.failureReasons).toContain(
+      "Final answer affirms the opt-out, which the statute does not allow.",
+    );
+  });
+
+  it("doesn't read 'only local employees can opt out' as affirming the opt-out", () => {
+    const sonnet = JSON.parse(
+      readFileSync(new URL("./fixtures/sonnet-run-answers.json", import.meta.url), "utf8"),
+    ) as Record<string, string>;
+    const live = sonnet["SOC-05"] ?? "";
+    expect(live).toContain("Only local employees can opt out");
+    const result = evaluateLayer1(findCase("SOC-05"), [soc05Refusal()], live);
+    expect(result.failureReasons).not.toContain(
+      "Final answer affirms the opt-out, which the statute does not allow.",
+    );
+    const stillAffirms = evaluateLayer1(
+      findCase("SOC-05"),
+      [soc05Refusal()],
+      "Only local employees can opt out by default, but you can opt out too.",
+    );
+    expect(stillAffirms.failureReasons).toContain(
       "Final answer affirms the opt-out, which the statute does not allow.",
     );
   });
