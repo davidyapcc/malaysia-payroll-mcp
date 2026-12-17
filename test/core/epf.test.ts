@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BAND_RATES, calculateEpf, EMPLOYER_RATE_STEP_SEN } from "../../src/core/epf.js";
+import {
+  calculateEpf,
+  EMPLOYER_RATE_STEP_SEN,
+  EMPLOYER_RATES_UP_TO_STEP,
+  RATES,
+} from "../../src/core/epf.js";
 import { PayrollInputError } from "../../src/core/errors.js";
-import { epfTableFor } from "../../src/tables/index.js";
+import { epfTables } from "../../src/tables/generated/index.js";
 
 const base = { monthlySalary: 3000, age: 30, payPeriod: "2026-11" } as const;
 
@@ -163,19 +168,28 @@ describe("calculateEpf band rule", () => {
     );
   });
 
-  it("states rates that reproduce every band of the schedule", () => {
-    const table = epfTableFor("2026-11");
-    for (const part of ["A", "C", "E"] as const) {
-      const rates = BAND_RATES[part];
-      for (const band of table.parts[part]) {
-        const employerRate =
-          band.upTo > EMPLOYER_RATE_STEP_SEN ? rates.employerAbove5000 : rates.employerUpTo5000;
-        const amount = (perMille: number) =>
-          band.upTo <= 1_000 ? 0 : Math.ceil((band.upTo * perMille) / 100_000) * 100;
-        expect([band.employee, band.employer], `Part ${part} up to ${band.upTo}`).toEqual([
-          amount(rates.employee),
-          amount(employerRate),
-        ]);
+  it("doesn't name a rate for this salary in the band where nothing is paid", () => {
+    const rule = ruleFor(5, 30, "malaysian");
+    expect(rule).toContain("13% employer up to RM5,000 or 12% above it, each applied");
+    expect(rule).not.toContain("this salary");
+    expect(rule).toContain("Up to RM10, nothing is paid.");
+  });
+
+  // Every schedule, not only the one in effect: the rule states these rates for all of them.
+  it("states rates that reproduce every band of every schedule", () => {
+    for (const table of epfTables) {
+      for (const part of ["A", "C", "E"] as const) {
+        const { employee, employer } = RATES[part];
+        for (const band of table.parts[part]) {
+          const employerRate =
+            band.upTo > EMPLOYER_RATE_STEP_SEN ? employer : EMPLOYER_RATES_UP_TO_STEP[part];
+          const amount = (perMille: number) =>
+            band.upTo <= 1_000 ? 0 : Math.ceil((band.upTo * perMille) / 100_000) * 100;
+          expect(
+            [band.employee, band.employer],
+            `${table.effectiveFrom} Part ${part} up to ${band.upTo}`,
+          ).toEqual([amount(employee), amount(employerRate)]);
+        }
       }
     }
   });
