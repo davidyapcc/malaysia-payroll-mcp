@@ -8,7 +8,7 @@ Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-
 
 - Agent eval: a refusal that says the opt-out is "unavailable" or "not open to" someone, or that someone is "ineligible" to opt out, now counts as explaining it. Claude Haiku words it the first way on the fallback run. "Aren't" and the plural "opt-outs" count too.
 - Agent eval: "isn't allowed to opt out" and "aren't permitted to opt out" no longer count as saying the opt-out is allowed. Only "not" was read as a negation before.
-- Agent eval: "not covered", "not applicable" and "not payable" count as a zero share, so a table that marks EIS "not covered" for a foreign worker under the Employee and Employer columns passes.
+- Agent eval: a table cell under the Employee or Employer column that says only "not covered", "not applicable" or "not payable" counts as a zero share, so a table that marks EIS "not covered" for a foreign worker passes. The same words in a sentence do not count.
 - Agent eval: the CI log prints the final answer of each case that failed Layer 1, in a collapsed group, so a grader fix can use the exact wording as a test fixture. It does this on a passing run too, since the gate allows two misses.
 
 ## 0.4.1 (2026-12-10)
