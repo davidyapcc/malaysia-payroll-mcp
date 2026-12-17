@@ -119,20 +119,20 @@ Swapping the judge for a local Qwen3-14B caught 0 of the 6 seeded bad answers, w
 
 The server also runs as a remote MCP endpoint on a Cloudflare Worker, for clients that can't start a local process, such as custom connectors in claude.ai or ChatGPT ([ADR 0007](docs/adr/0007-remote-endpoint-on-cloudflare-workers.md)). It serves `/mcp` over stateless HTTP to clients on the 2026-07-28 protocol revision and to 2025-era clients.
 
-**Live:** `https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`, free, with GitHub sign-in.
+**Live:** `https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`, free, with no sign-in.
 
 - **claude.ai:** Settings, then Connectors, then **Add custom connector**, with that URL.
-- **Claude Code:** `claude mcp add --transport http malaysia-payroll https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`, then run `/mcp` to sign in.
+- **Claude Code:** `claude mcp add --transport http malaysia-payroll https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp`
 
-It runs on Cloudflare's Free plan, so the whole Worker stops answering for the day after 100,000 requests. For heavy use, install the npm package instead.
+`/mcp` is rate-limited per IP. It runs on Cloudflare's Free plan, so the whole Worker stops answering for the day after 100,000 requests. For heavy use, install the npm package instead.
 
-**Sign-in:** `/mcp` needs an OAuth 2.1 token ([ADR 0008](docs/adr/0008-oauth-on-the-remote-endpoint.md)). Your MCP client finds the authorization server from the `401` it gets, registers itself (a Client ID Metadata Document, or dynamic registration), and opens a consent page; you sign in with GitHub. The token is bound to this endpoint, and each user is rate-limited.
+**With sign-in:** `https://malaysia-payroll-mcp.davidyapcc.workers.dev/mcp/auth` is the same server behind OAuth 2.1 ([ADR 0008](docs/adr/0008-oauth-on-the-remote-endpoint.md), [ADR 0010](docs/adr/0010-open-mcp-with-oauth-on-a-second-path.md)). Your MCP client finds the authorization server from the `401` it gets, registers itself (a Client ID Metadata Document, or dynamic registration), and opens a consent page; you sign in with GitHub. The token is bound to `/mcp/auth`, and each user gets their own rate limit instead of sharing one per IP. In Claude Code, add that URL the same way, then run `/mcp` to sign in.
 
-**Privacy:** nothing you send is stored, request and response bodies are never logged (only the tool name, status and latency), and of your GitHub account the server keeps only your user ID and login, never your GitHub token.
+**Privacy:** nothing you send is stored, request and response bodies are never logged (only the tool name, status and latency), and if you sign in on `/mcp/auth`, the server keeps your GitHub user ID and login, never your GitHub token.
 
 To run your own:
 
-1. Create a GitHub OAuth App (github.com/settings/developers) with the callback URL `<your Worker URL>/callback`, and set its ID and secret as the Worker secrets `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+1. For `/mcp/auth`, create a GitHub OAuth App (github.com/settings/developers) with the callback URL `<your Worker URL>/callback`, and set its ID and secret as the Worker secrets `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Without them, `/mcp` still works and `/mcp/auth` accepts no one.
 2. Deploy: `pnpm exec wrangler login`, then `pnpm deploy:worker`. Wrangler creates the KV namespace for OAuth on the first deploy.
 
 Locally, copy `.dev.vars.example` to `.dev.vars` with a second OAuth App whose callback is `http://localhost:8787/callback`, and run `pnpm dev:worker`.

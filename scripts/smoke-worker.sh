@@ -11,10 +11,14 @@ status_of() {
 check() {
   local url="$1"
   curl --fail --silent --show-error "$url/health"
-  # /mcp must refuse a request without a token, pointing at the OAuth metadata.
-  test "$(status_of -X POST "$url/mcp" -H 'content-type: application/json' \
+  # /mcp is open: tools/list answers without a token (ADR 0010).
+  curl --fail --silent --show-error -X POST "$url/mcp" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-06-18' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q calculate_epf
+  # /mcp/auth must refuse a request without a token, pointing at the OAuth metadata.
+  test "$(status_of -X POST "$url/mcp/auth" -H 'content-type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = 401
-  curl --fail --silent --show-error "$url/.well-known/oauth-protected-resource/mcp"
+  curl --fail --silent --show-error "$url/.well-known/oauth-protected-resource/mcp/auth"
 }
 
 if [ $# -ge 1 ]; then

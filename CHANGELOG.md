@@ -2,6 +2,15 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+No tool results changed. Nothing changes for stdio users.
+
+### Changed
+
+- The remote endpoint's `/mcp` needs no sign-in again. It's rate-limited per IP, so directories that check the Registry's remote, and people without a GitHub account, can use it ([ADR 0010](docs/adr/0010-open-mcp-with-oauth-on-a-second-path.md)).
+- GitHub sign-in moved to `/mcp/auth`: the same server behind OAuth 2.1, with a per-user limit (ADR 0008). If you connected to `/mcp` with sign-in, reconnect to `/mcp/auth` to keep using it, or carry on with `/mcp` without it.
+
 ## 0.4.1 (2026-12-10)
 
 No tool results changed, and the npm package's code is the same as in 0.4.0. This release only adds registry metadata.

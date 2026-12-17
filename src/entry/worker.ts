@@ -8,6 +8,8 @@ import { authPages, protectMcp, SCOPE } from "../http/auth.js";
 import {
   createMcpRoute,
   type Fetch,
+  ipKey,
+  MCP_AUTH_PATH,
   MCP_PATH,
   type RateLimiter,
   siteRoute,
@@ -19,7 +21,10 @@ import { createServer } from "../mcp/server.js";
 /** Bindings and secrets from wrangler.jsonc and the Worker's settings. */
 interface Env {
   OAUTH_KV: KVNamespace;
+  /** Per signed-in user, on /mcp/auth. */
   RATE_LIMITER?: RateLimiter;
+  /** Per IP, on the open /mcp. */
+  IP_RATE_LIMITER?: RateLimiter;
   SIGN_IN_LIMITER?: RateLimiter;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
@@ -39,8 +44,9 @@ const SIGN_IN_WRITES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Cloudflare Worker entry (ADR 0007, ADR 0008). OAuthProvider is both the authorization server and
- * the guard on /mcp; everything it doesn't answer goes to the pages in src/http/.
+ * Cloudflare Worker entry (ADR 0007, ADR 0008, ADR 0010). /mcp is open and limited per IP, and never
+ * reaches OAuthProvider. OAuthProvider is both the authorization server and the guard on /mcp/auth;
+ * everything else it doesn't answer goes to the pages in src/http/.
  *
  * One provider per origin, because the resource identifier and issuer are the URL the Worker is
  * reached at (a workers.dev name, a custom domain, or localhost under `wrangler dev`), and a
@@ -48,12 +54,13 @@ const SIGN_IN_WRITES: ReadonlySet<string> = new Set([
  */
 const providers = new Map<string, OAuthProvider<Env>>();
 let mcpRoute: ReturnType<typeof createMcpRoute> | undefined;
+let openMcpRoute: ReturnType<typeof createMcpRoute> | undefined;
 
 function providerFor(origin: string): OAuthProvider<Env> {
   let provider = providers.get(origin);
   if (!provider) {
     provider = new OAuthProvider<Env>({
-      apiRoute: MCP_PATH,
+      apiRoute: MCP_AUTH_PATH,
       apiHandler: {
         fetch(request, env, ctx) {
           mcpRoute ??= createMcpRoute(createServer, { rateLimiter: env.RATE_LIMITER });
@@ -78,7 +85,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
       scopesSupported: [SCOPE],
       requiredScopes: [SCOPE],
       resourceMetadata: {
-        resource: `${origin}${MCP_PATH}`,
+        resource: `${origin}${MCP_AUTH_PATH}`,
         authorization_servers: [origin],
         bearer_methods_supported: ["header"],
         resource_name: "Malaysia Payroll MCP",
@@ -92,7 +99,14 @@ function providerFor(origin: string): OAuthProvider<Env> {
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const serve: Fetch = (req) => providerFor(new URL(req.url).origin).fetch(req, env, ctx);
+    const serve: Fetch = (req) => {
+      const url = new URL(req.url);
+      if (url.pathname === MCP_PATH) {
+        openMcpRoute ??= createMcpRoute(createServer, { rateLimiter: env.IP_RATE_LIMITER });
+        return openMcpRoute(req, ipKey(req));
+      }
+      return providerFor(url.origin).fetch(req, env, ctx);
+    };
     return withRequestLog(withIpRateLimit(serve, env.SIGN_IN_LIMITER, SIGN_IN_WRITES))(request);
   },
 };

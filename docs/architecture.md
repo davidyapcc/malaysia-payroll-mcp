@@ -44,11 +44,11 @@ malaysia-payroll-mcp/
 │   │   ├── tools/*.ts         # zod schemas plus thin adapters into core
 │   │   └── resources.ts       # tables exposed as resources
 │   ├── http/
-│   │   ├── handler.ts         # remote endpoint: /mcp route, info page, health, rate limit, body-free logs
+│   │   ├── handler.ts         # remote endpoint: /mcp and /mcp/auth routes, info page, health, rate limit, body-free logs
 │   │   └── auth.ts            # consent page, GitHub sign-in, scope check (ADR 0008)
 │   └── entry/
 │       ├── stdio.ts           # bin entry for Claude Desktop and Claude Code
-│       └── worker.ts          # Cloudflare Worker: OAuthProvider in front of /mcp (ADR 0007, 0008)
+│       └── worker.ts          # Cloudflare Worker: open /mcp, OAuthProvider in front of /mcp/auth (ADR 0007, 0008, 0010)
 ├── test/
 │   ├── golden/cases.json      # one file, IDs match golden-cases.md
 │   └── *.test.ts
@@ -134,7 +134,7 @@ Resources: `payroll://tables/{kind}/{effectiveFrom}`, for example `payroll://tab
 | Generated tables up to date | `pnpm gen:tables:check` (fails on any changed, missing or stale generated file) | every PR | required |
 | Golden unit tests | Vitest | every PR, Node 24 and 26 | required, 100% coverage of `src/` (except `src/entry/`) and `evals/` (except the `evals/run.ts` and `evals/compare.ts` entry points; their logic, `runCli` and `runCompareCli`, is tested) |
 | MCP contract | Vitest plus `InMemoryTransport` client | every PR | required |
-| Worker wiring | `pnpm smoke:worker`: runs the Worker under `wrangler dev` and checks `/health`, the 401 on `/mcp`, the OAuth metadata and the sign-in rate limit | every PR, and before each deploy | required |
+| Worker wiring | `pnpm smoke:worker`: runs the Worker under `wrangler dev` and checks `/health`, `tools/list` on the open `/mcp`, the 401 on `/mcp/auth`, the OAuth metadata and the sign-in rate limit | every PR, and before each deploy | required |
 | Agent eval | `evals/run.ts`, agent and judge `gpt-4o` (`OPENAI_API_KEY`), temperature 0 (ADR 0004) | same-repo PRs touching `src/`, `evals/`, or dependencies (Dependabot PRs skipped), and manual `workflow_dispatch` runs | required: Layer 1 >= 32/34 standard cases, every refusal case passes, Layer 2 mean >= 4.0/5.0, 0 hallucinated citations, 0 judge errors, 0 agent errors, all 6 seeded controls caught |
 | Manual | MCP Inspector, Claude Desktop, Claude Code, and a manual eval run (`workflow_dispatch`) | before each tag | checklist |
 

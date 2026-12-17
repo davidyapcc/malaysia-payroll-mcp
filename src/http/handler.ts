@@ -2,8 +2,11 @@ import { createMcpHandler, type McpServerFactory } from "@modelcontextprotocol/s
 import { SERVER_NAME } from "../mcp/server.js";
 import { VERSION } from "../version.js";
 
-/** Path the MCP endpoint is served on. */
+/** Path the open MCP endpoint is served on: no sign-in, rate-limited per IP (ADR 0010). */
 export const MCP_PATH = "/mcp";
+
+/** Path the same server is served on behind OAuth, with GitHub sign-in (ADR 0008, ADR 0010). */
+export const MCP_AUTH_PATH = "/mcp/auth";
 
 /** The most of a request body read to find the JSON-RPC method for the log. Real calls are far smaller. */
 export const MAX_LOGGED_BODY_BYTES = 64 * 1024;
@@ -114,6 +117,11 @@ function tooManyRequests(): Response {
  * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
  * daily quota, because the limiter's longest window is a minute (ADR 0008).
  */
+/** The rate-limit key for a caller with no token: their IP, as Cloudflare reports it. */
+export function ipKey(request: Request): string {
+  return `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+}
+
 export function withIpRateLimit(
   inner: Fetch,
   rateLimiter: RateLimiter | undefined,
@@ -121,15 +129,16 @@ export function withIpRateLimit(
 ): Fetch {
   return async (request) => {
     if (rateLimiter && limited.has(`${request.method} ${new URL(request.url).pathname}`)) {
-      const key = `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
-      if (!(await rateLimiter.limit({ key })).success) return tooManyRequests();
+      if (!(await rateLimiter.limit({ key: ipKey(request) })).success) return tooManyRequests();
     }
     return inner(request);
   };
 }
 
 function isMcpPost(request: Request): boolean {
-  return request.method === "POST" && new URL(request.url).pathname === MCP_PATH;
+  if (request.method !== "POST") return false;
+  const { pathname } = new URL(request.url);
+  return pathname === MCP_PATH || pathname === MCP_AUTH_PATH;
 }
 
 /**
@@ -168,8 +177,8 @@ export function withRequestLog(inner: Fetch, options: RequestLogOptions = {}): F
 
 /**
  * The MCP endpoint itself: stateless HTTP for 2026-07-28 requests, and 2025-era requests through
- * the SDK's stateless fallback. `callerKey` is who the rate limit counts against: the signed-in
- * user, once OAuth has validated the token.
+ * the SDK's stateless fallback. `callerKey` is who the rate limit counts against: the caller's IP on
+ * the open path (`ipKey`), or the signed-in user once OAuth has validated the token.
  */
 export function createMcpRoute(
   factory: McpServerFactory,
@@ -196,7 +205,8 @@ export function siteRoute(request: Request): Response {
       description:
         "MCP server for Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS, MTD/PCB), with a citation behind every number.",
       mcpEndpoint: MCP_PATH,
-      auth: "OAuth 2.1. Your MCP client asks you to sign in with GitHub.",
+      mcpAuthEndpoint: MCP_AUTH_PATH,
+      auth: `None on ${MCP_PATH}, which is rate-limited per IP. ${MCP_AUTH_PATH} is the same server behind OAuth 2.1: your MCP client asks you to sign in with GitHub.`,
       docs: REPO_URL,
       privacy: "Nothing you send is stored, and request bodies are never logged.",
       disclaimer: "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN.",

@@ -1,6 +1,6 @@
 # OAuth 2.1 on the remote endpoint, with GitHub sign-in
 
-Status: accepted Dec 9, 2026. Extends [ADR 0007](0007-remote-endpoint-on-cloudflare-workers.md).
+Status: accepted Dec 9, 2026. Extends [ADR 0007](0007-remote-endpoint-on-cloudflare-workers.md). Amended by [ADR 0010](0010-open-mcp-with-oauth-on-a-second-path.md): OAuth now guards `/mcp/auth`, and `/mcp` is open.
 
 ADR 0007 left the remote endpoint open, rate-limited per IP. The tools are a public calculator, so the reason to add authorization isn't secrecy. It's what remote MCP servers in organisations need, and what makes the endpoint behave like one: a per-user rate limit, a user to attribute usage to, and the full MCP authorization flow that any client (claude.ai, ChatGPT, Claude Code, MCP Inspector) can complete on its own.
 

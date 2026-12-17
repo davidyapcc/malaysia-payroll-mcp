@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createMcpRoute,
+  ipKey,
   MAX_LOGGED_BODY_BYTES,
   type RateLimiter,
   type RequestLog,
@@ -225,6 +226,47 @@ describe("remote HTTP handler", () => {
     expect(logs[0]?.rpcMethod).toBeUndefined();
   });
 
+  it("limits the open endpoint per IP", async () => {
+    const keys: string[] = [];
+    const route = createMcpRoute(createServer, {
+      rateLimiter: {
+        limit: async ({ key }) => {
+          keys.push(key);
+          return { success: true };
+        },
+      },
+    });
+    const request = rpc(
+      { jsonrpc: "2.0", id: 1, method: "ping" },
+      { "cf-connecting-ip": "203.0.113.9" },
+    );
+    const response = await route(request, ipKey(request));
+
+    expect(response.status).toBe(200);
+    expect(keys).toEqual(["ip:203.0.113.9"]);
+    expect(ipKey(new Request(`${BASE}/mcp`))).toBe("ip:unknown");
+  });
+
+  it("logs the RPC method on the signed-in path too", async () => {
+    const logs: RequestLog[] = [];
+    const route = createMcpRoute(createServer);
+    const handler = withRequestLog((request) => route(request, "user-1"), {
+      log: (entry) => logs.push(entry),
+    });
+    const ping = rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+    await handler(new Request(`${BASE}/mcp/auth`, ping));
+
+    expect(logs).toEqual([
+      {
+        path: "/mcp/auth",
+        httpMethod: "POST",
+        rpcMethod: "ping",
+        status: 200,
+        ms: expect.any(Number),
+      },
+    ]);
+  });
+
   it("limits the listed requests per IP and lets every other request through", async () => {
     const keys: string[] = [];
     const limiter: RateLimiter = {
@@ -273,6 +315,7 @@ describe("remote HTTP handler", () => {
       name: SERVER_NAME,
       version: VERSION,
       mcpEndpoint: "/mcp",
+      mcpAuthEndpoint: "/mcp/auth",
     });
 
     const health = siteRoute(new Request(`${BASE}/health`));
