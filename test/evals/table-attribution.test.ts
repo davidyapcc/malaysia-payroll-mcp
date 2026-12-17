@@ -8,6 +8,11 @@ const tableAnswers = JSON.parse(
   readFileSync(new URL("./fixtures/table-answers.json", import.meta.url), "utf8"),
 ) as Record<string, string>;
 
+/** Answers from the Claude Sonnet 5.5 fallback run on 2026-12-17 (PR #49), every figure correct. */
+const sonnetAnswers = JSON.parse(
+  readFileSync(new URL("./fixtures/sonnet-run-answers.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+
 function evalCase(id: string): EvalCase {
   const found = loadEvalCases().find((c) => c.id === id);
   if (found === undefined) throw new Error(`Missing eval case ${id}`);
@@ -101,6 +106,32 @@ describe("party attribution in Markdown tables", () => {
       "| SOCSO | RM 14.75 | RM 51.65 |",
     ].join("\n");
     expect(grade("SOC-06", table).hasValidProse).toBe(false);
+  });
+
+  it("reads a table titled 'Employee deductions' or 'Employer contributions' as that party's", () => {
+    for (const id of ["NP-01", "NP-02", "NP-04", "NP-05"]) {
+      const live = sonnetAnswers[id];
+      if (live === undefined) throw new Error(`Missing Sonnet answer ${id}`);
+      const result = grade(id, live);
+      expect(result.missingAmounts, id).toEqual([]);
+      expect(result.hasValidProse, id).toBe(true);
+    }
+  });
+
+  it("still fails the Sonnet NP-01 answer with its two tables' titles swapped", () => {
+    const live = sonnetAnswers["NP-01"];
+    if (live === undefined) throw new Error("Missing Sonnet answer NP-01");
+    const swapped = live
+      .replace("| Employee deductions | RM |", "| Employer side | RM |")
+      .replace("| Employer contributions | RM |", "| Employee side | RM |");
+    expect(swapped).not.toBe(live);
+    expect(grade("NP-01", swapped).hasValidProse).toBe(false);
+  });
+
+  it("accepts the Sonnet EPF-09 answer, whose disclaimer says 'isn't tax or legal advice'", () => {
+    const live = sonnetAnswers["EPF-09"];
+    if (live === undefined) throw new Error("Missing Sonnet answer EPF-09");
+    expect(grade("EPF-09", live).hasDisclaimer).toBe(true);
   });
 
   it("accepts the live SOC-05 answer, which says PERKESO doesn't allow the opt-out", () => {

@@ -69,6 +69,8 @@ The OpenAI project hit its spend limit again, so every run on PRs #46 to #48 use
 
 So the passes above were luck, as "Third live run" warned. The user decided to move the fallback agent to `claude-sonnet-5-5`. The judge stays on Haiku 5.5: it caught every seeded control in every run, and the judge runs on every case and control, so it's the more expensive seat. Effort stays `low`. Thresholds don't change.
 
+The first Sonnet run (PR #49) had 0 hallucinated citations and caught all 6 controls, but Layer 1 scored 29/34. All five misses were correct answers the grader misread. Four net-pay answers used one table per party, titled "| Employee deductions | RM |", and the grader only knew tables with Employee and Employer columns. One disclaimer said "isn't tax or legal advice". Both are fixed, and the answers are fixtures.
+
 A fallback run's agent now costs several times what it did. The fallback should still be rare: the OpenAI spend limit is what keeps sending runs to it.
 
 ## Consequences

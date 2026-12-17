@@ -210,13 +210,19 @@ function tableCells(line: string): string[] {
   return line.trim().slice(1, -1).split("|");
 }
 
-/** The party each header cell names, or null when the row is not a header with a party column. */
+/**
+ * The party each header cell names, or null when the row is not a header with a party column. A
+ * header whose first cell alone names a party ("| Employee deductions | RM |") titles the whole
+ * table, so every column belongs to that party.
+ */
 function partyColumnsOf(line: string): PartyColumns | null {
   if (amountMentionsOf(line).length > 0) return null;
   const columns = tableCells(line).map((cell): AmountParty | null => {
     const party = PARTY_COLUMN_RE.exec(cell)?.[1]?.toLowerCase();
     return party === "employee" || party === "employer" ? party : null;
   });
+  const [first, ...rest] = columns;
+  if (first != null && rest.every((party) => party === null)) return columns.map(() => first);
   return columns.some((party) => party !== null) ? columns : null;
 }
 
