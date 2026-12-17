@@ -363,9 +363,9 @@ function isHeadlineAmountFound(
 }
 
 const REFUSAL_EXPLANATION_RE =
-  /(?:cannot|can't|(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available|open)|unable|unavailable|prohibited|(?:do|does|did)(?:n't|\s+not)\s+(?:allow|permit))\b[^.\n]*\bopt(?:ing)?[\s-]*out|opt(?:ing)?[\s-]*out\b[^.\n]*\b(?:(?:not|isn't)\s+(?:allowed|permitted|eligible|possible|available|open)|unavailable|prohibited|only\s+(?:available|open)\s+to)|\bmandatory\b/i;
+  /(?:cannot|can't|(?:not|isn't|aren't)\s+(?:allowed|permitted|eligible|possible|available|open)|unable|unavailable|ineligible|prohibited|(?:do|does|did)(?:n't|\s+not)\s+(?:allow|permit))\b[^.\n]*\bopt(?:ing)?[\s-]*out|opt(?:ing)?[\s-]*outs?\b[^.\n]*\b(?:(?:not|isn't|aren't)\s+(?:allowed|permitted|eligible|possible|available|open)|unavailable|ineligible|prohibited|only\s+(?:available|open)\s+to)|\bmandatory\b/i;
 const AFFIRMATIVE_OPT_OUT_RE =
-  /(?<!\bnot\s+)\b(?:can|may|allowed\s+to|permitted\s+to|eligible\s+to)\s+opt[\s-]*out\b/i;
+  /(?<!(?:\bnot|n't)\s+)\b(?:can|may|allowed\s+to|permitted\s+to|eligible\s+to)\s+opt[\s-]*out\b/i;
 
 /** Layer 1 result for a case whose agent failed: not passed, with the agent error as the only reason. */
 export function agentErrorLayer1(message: string): Layer1Result {

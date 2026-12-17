@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadSeededControls, type SeededControl } from "../../evals/controls.js";
-import type { EvalCase } from "../../evals/grading.js";
+import type { CaseEvaluation, EvalCase } from "../../evals/grading.js";
 import {
   createOpenAiClient,
   type LlmClient,
@@ -19,6 +19,8 @@ import {
   cleanVerdictJson,
   createFakeLlm,
   judgeCaseId,
+  makeCaseEvaluation,
+  makeLayer1,
 } from "./helpers.ts";
 
 const TEST_CONCURRENCY = 5;
@@ -382,14 +384,15 @@ describe("scorecard file output and CLI exit codes", () => {
 });
 
 describe("failedAnswerLines", () => {
-  const scorecardWith = (cases: readonly unknown[]) =>
-    ({ cases }) as unknown as Parameters<typeof failedAnswerLines>[0];
-  const caseOf = (id: string, isPassed: boolean, agentError: string | null = null) => ({
-    id,
-    finalAnswer: `answer of ${id}`,
-    layer1: { isPassed },
-    agentError,
-  });
+  const scorecardWith = (cases: readonly CaseEvaluation[]) =>
+    buildScorecard({ cases, controls: [], agentModel: "mock-agent", judgeModel: "mock-judge" });
+  const caseOf = (id: string, isPassed: boolean, agentError: string | null = null) =>
+    makeCaseEvaluation({
+      id,
+      finalAnswer: `answer of ${id}`,
+      layer1: makeLayer1({ isPassed }),
+      agentError,
+    });
 
   it("prints the final answer of each case that failed Layer 1, in a collapsed log group", () => {
     const lines = failedAnswerLines(
@@ -403,6 +406,12 @@ describe("failedAnswerLines", () => {
       "answer of NP-04",
       "::endgroup::",
     ]);
+  });
+
+  it("lists the failed cases of a run whose gate still passes", () => {
+    const scorecard = scorecardWith([caseOf("EPF-01", false), caseOf("EPF-02", true)]);
+    expect(scorecard.isGatePassed).toBe(true);
+    expect(failedAnswerLines(scorecard)).toContain("answer of EPF-01");
   });
 
   it("prints nothing when no case failed, or the only failure is an agent error", () => {

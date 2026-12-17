@@ -63,13 +63,14 @@ export async function runCli(
   console.log(`Judge: ${ran.judgeProvider}/${ran.judgeModel}`);
   console.log(renderScorecardMarkdown(scorecard));
   console.log(`Scorecard written to ${jsonPath} and ${markdownPath}`);
+  // Printed on a passing run too: the gate allows a few Layer 1 misses, and those answers are wanted.
+  for (const line of failedAnswerLines(scorecard)) console.log(line);
 
   if (!scorecard.isGatePassed) {
     console.error("Eval gate failed:");
     for (const reason of scorecard.gateFailures) {
       console.error(`  - ${reason}`);
     }
-    for (const line of failedAnswerLines(scorecard)) console.log(line);
     return 1;
   }
   return 0;
