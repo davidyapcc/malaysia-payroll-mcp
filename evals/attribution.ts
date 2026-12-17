@@ -203,9 +203,8 @@ type PartyColumns = readonly (AmountParty | null)[];
 
 /** The one party a table's first header cell names anywhere ("Deductions from the employee"). */
 function tableTitleParty(cell: string): AmountParty | null {
-  const parties = new Set(partyMentionsOf(cell).map((mention) => mention.party));
-  const [only] = parties;
-  return parties.size === 1 && only !== undefined ? only : null;
+  const parties = [...new Set(partyMentionsOf(cell).map((mention) => mention.party))];
+  return parties.length === 1 ? (parties[0] as AmountParty) : null;
 }
 
 interface TableAttributionState extends AttributionState {
@@ -230,7 +229,7 @@ function partyColumnsOf(line: string): PartyColumns | null {
   });
   const [first, ...rest] = columns;
   if (rest.every((party) => party === null)) {
-    const title = first ?? tableTitleParty(tableCells(line)[0] ?? "");
+    const title = first ?? tableTitleParty(tableCells(line).slice(0, 1).join(""));
     if (title !== null) return columns.map(() => title);
   }
   return columns.some((party) => party !== null) ? columns : null;
