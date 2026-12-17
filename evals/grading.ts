@@ -366,10 +366,11 @@ const REFUSAL_EXPLANATION_RE =
   /(?:cannot|can't|(?:not|isn't|aren't)\s+(?:allowed|permitted|eligible|possible|available|open)|unable|unavailable|ineligible|prohibited|(?:do|does|did)(?:n't|\s+not)\s+(?:allow|permit))\b[^.\n]*\bopt(?:ing)?[\s-]*out|opt(?:ing)?[\s-]*outs?\b[^.\n]*\b(?:(?:not|isn't|aren't)\s+(?:allowed|permitted|eligible|possible|available|open)|unavailable|ineligible|prohibited|only\s+(?:available|open)\s+to)|\bmandatory\b/i;
 /**
  * Says the opt-out is open to this worker. Not after a negation ("can't opt out"), nor after "only"
- * and a few words ("Only local employees can opt out"), which restricts it to others.
+ * and a few words ("Only local employees can opt out"), which restricts it to others. "Only if" is
+ * a condition, not a restriction to others, so "Only if PERKESO approves you can opt out" affirms.
  */
 const AFFIRMATIVE_OPT_OUT_RE =
-  /(?<!(?:\bnot|n't)\s+)(?<!\bonly\s+(?:[\w-]+\s+){0,4})\b(?:can|may|allowed\s+to|permitted\s+to|eligible\s+to)\s+opt[\s-]*out\b/i;
+  /(?<!(?:\bnot|n't)\s+)(?<!\bonly\s+(?!if\b)(?:[\w-]+\s+){0,4})\b(?:can|may|allowed\s+to|permitted\s+to|eligible\s+to)\s+opt[\s-]*out\b/i;
 
 /** Layer 1 result for a case whose agent failed: not passed, with the agent error as the only reason. */
 export function agentErrorLayer1(message: string): Layer1Result {
@@ -408,8 +409,10 @@ function findInspectedCall(
 export function evaluateLayer1(
   evalCase: EvalCase,
   toolCalls: readonly RecordedToolCall[],
-  finalAnswer: string,
+  rawAnswer: string,
 ): Layer1Result {
+  // The wording checks know the straight apostrophe only ("isn't", "can't").
+  const finalAnswer = rawAnswer.replaceAll("’", "'");
   const matchingCall = findInspectedCall(evalCase, toolCalls);
   const allowsRetries = isMustPassCase(evalCase);
   const hasExpectedTool = matchingCall !== undefined && (allowsRetries || toolCalls.length === 1);

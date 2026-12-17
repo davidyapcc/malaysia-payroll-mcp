@@ -30,7 +30,6 @@ describe("hasDisclaimer", () => {
     const finalAnswer =
       "This isn't tax or legal advice, and KWSP, PERKESO and LHDN haven't verified it. It covers fixed monthly salaries only.";
     expect(hasDisclaimer(finalAnswer)).toBe(true);
-    expect(hasDisclaimer("This isn’t tax advice. Fixed salaries only.")).toBe(true);
   });
 
   it("matches regardless of case", () => {

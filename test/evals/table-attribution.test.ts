@@ -54,6 +54,29 @@ const SOC_06_TABLE = [
   "| SKBBK | RM 0.00 | RM 0.00 |",
 ].join("\n");
 
+const DISCLAIMER_LINE =
+  "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN. Fixed monthly salaries only.";
+
+/** A correct NP-01 answer in one table whose rows each start with their party, under the given header. */
+function np01WithPartyRows(header: string): string {
+  return [
+    header,
+    "|---|---|",
+    "| Employee EPF | 550.00 |",
+    "| Employee SOCSO | 24.75 |",
+    "| Employee SKBBK | 37.15 |",
+    "| Employee EIS | 9.90 |",
+    "| Employee MTD | 110.00 |",
+    "| Employer EPF | 650.00 |",
+    "| Employer SOCSO | 86.65 |",
+    "| Employer EIS | 9.90 |",
+    "",
+    "Total deductions RM731.80, take-home pay RM4,268.20, employer contributions RM746.55, employer cost RM5,746.55.",
+    "",
+    DISCLAIMER_LINE,
+  ].join("\n");
+}
+
 describe("party attribution in Markdown tables", () => {
   it("accepts the live table answers, where each figure sits under its party's column", () => {
     for (const id of ["SOC-06", "NP-02", "NP-03", "NP-04"]) {
@@ -148,6 +171,52 @@ describe("party attribution in Markdown tables", () => {
     const live = sonnetAnswers["EPF-09"];
     if (live === undefined) throw new Error("Missing Sonnet answer EPF-09");
     expect(grade("EPF-09", live).hasDisclaimer).toBe(true);
+    const curly = live.replace("isn't tax", "isn’t tax");
+    expect(curly).not.toBe(live);
+    expect(grade("EPF-09", curly).hasDisclaimer).toBe(true);
+  });
+
+  it("lets a row that starts with a party keep it under a header that mentions the other", () => {
+    const result = grade("NP-01", np01WithPartyRows("| Item (employee aged 30) | RM |"));
+    expect(result.missingAmounts).toEqual([]);
+    expect(result.hasValidProse).toBe(true);
+  });
+
+  it("doesn't read a header that starts with one party but names both as that party's table", () => {
+    const result = grade(
+      "NP-01",
+      np01WithPartyRows("| Employee and employer contributions | RM |"),
+    );
+    expect(result.missingAmounts).toEqual([]);
+  });
+
+  it("doesn't take a later row with no amount as a new table title", () => {
+    const answer = [
+      "| Employee deductions | RM |",
+      "|---|---|",
+      "| EPF | 100.00 |",
+      "| SOCSO | 24.75 |",
+      "| SKBBK | 37.15 |",
+      "| EIS | 0.00 |",
+      "| MTD | 124.00 |",
+      "| Total | 285.90 |",
+      "",
+      "Take-home pay: RM4,714.10",
+      "",
+      "| Employer contributions | RM |",
+      "|---|---|",
+      "| EIS (foreign employees aren't covered) | not covered |",
+      "| EPF | 100.00 |",
+      "| SOCSO | 86.65 |",
+      "| Total | 186.65 |",
+      "",
+      "Total cost to the employer: RM5,186.65",
+      "",
+      DISCLAIMER_LINE,
+    ].join("\n");
+    const result = grade("NP-04", answer);
+    expect(result.missingAmounts).toEqual([]);
+    expect(result.hasValidProse).toBe(true);
   });
 
   it.each(["not covered", "not applicable", "not payable"])(
