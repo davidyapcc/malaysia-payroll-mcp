@@ -197,6 +197,23 @@ function sameSalaryYtd(table: MtdTable, month: Month): Ytd {
   return ytd;
 }
 
+/**
+ * The reliefs P subtracts, by name and amount, so an answer that explains them cites the tool
+ * instead of the model's own idea of the rates.
+ */
+function reliefsSentence(reliefs: Reliefs, month: Month, ytd: Ytd): string {
+  const parts = [`individual ${formatRm(reliefs.individual)}`];
+  if (month.category === 2) parts.push(`spouse ${formatRm(reliefs.spouse)}`);
+  if (month.children > 0) {
+    parts.push(
+      `${month.children} ${month.children === 1 ? "child" : "children"} at ${formatRm(reliefs.child)} each (${formatRm(reliefs.child * month.children)})`,
+    );
+  }
+  const tp1 = ytd.tp1Reliefs + month.tp1Reliefs;
+  if (tp1 > 0) parts.push(`TP1 reliefs ${formatRm(tp1)}`);
+  return `Reliefs: ${parts.join(", ")}, plus EPF relief.`;
+}
+
 const CATEGORY: Readonly<Record<TaxCategory, string>> = {
   1: "Category 1 (single): individual relief only.",
   2: "Category 2 (married, spouse not working): individual and spouse reliefs, and B includes the spouse rebate.",
@@ -275,6 +292,7 @@ export function calculateMtd(input: MtdInput, options: { now?: Date } = {}): Mtd
   const b = band === undefined ? 0 : category === 2 ? band.bCat2 : band.bCat1And3;
   const rule = [
     CATEGORY[category],
+    reliefsSentence(reliefsFor(table), m, ytd),
     `P = (∑Y − ∑K) + (Y1 − K1) + (Y2 − K2) × n − reliefs = ${formatRm(c.p)}, with EPF relief capped at RM4,000 for the year.`,
     band === undefined
       ? "P is RM5,000 or less, below the first tax band, so there is no MTD."

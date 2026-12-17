@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { calculateEpf } from "../../src/core/epf.js";
+import { BAND_RATES, calculateEpf, EMPLOYER_RATE_STEP_SEN } from "../../src/core/epf.js";
 import { PayrollInputError } from "../../src/core/errors.js";
+import { epfTableFor } from "../../src/tables/index.js";
 
 const base = { monthlySalary: 3000, age: 30, payPeriod: "2026-11" } as const;
 
@@ -139,5 +140,43 @@ describe("calculateEpf salary", () => {
     expect(() =>
       calculateEpf({ monthlySalary: 0, age: 30, citizenship: "malaysian", payPeriod: "2026-11" }),
     ).toThrow(new PayrollInputError("Monthly salary must be more than RM0."));
+  });
+});
+
+describe("calculateEpf band rule", () => {
+  const ruleFor = (
+    monthlySalary: number,
+    age: number,
+    citizenship: "malaysian" | "permanent_resident",
+  ) =>
+    calculateEpf({ monthlySalary, age, citizenship, payPeriod: "2026-11" }).citations[0]?.rule ??
+    "";
+
+  it("names the rates behind the band amounts, and which employer rate this salary gets", () => {
+    expect(ruleFor(5000, 30, "malaysian")).toContain(
+      "11% employee, and 13% employer up to RM5,000 or 12% above it (this salary: 13%)",
+    );
+    expect(ruleFor(5000.01, 30, "malaysian")).toContain("(this salary: 12%)");
+    expect(ruleFor(3000, 65, "malaysian")).toContain("0% employee and 4% employer,");
+    expect(ruleFor(4000, 62, "permanent_resident")).toContain(
+      "5.5% employee, and 6.5% employer up to RM5,000 or 6% above it (this salary: 6.5%)",
+    );
+  });
+
+  it("states rates that reproduce every band of the schedule", () => {
+    const table = epfTableFor("2026-11");
+    for (const part of ["A", "C", "E"] as const) {
+      const rates = BAND_RATES[part];
+      for (const band of table.parts[part]) {
+        const employerRate =
+          band.upTo > EMPLOYER_RATE_STEP_SEN ? rates.employerAbove5000 : rates.employerUpTo5000;
+        const amount = (perMille: number) =>
+          band.upTo <= 1_000 ? 0 : Math.ceil((band.upTo * perMille) / 100_000) * 100;
+        expect([band.employee, band.employer], `Part ${part} up to ${band.upTo}`).toEqual([
+          amount(rates.employee),
+          amount(employerRate),
+        ]);
+      }
+    }
   });
 });

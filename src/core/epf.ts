@@ -45,6 +45,31 @@ const WHO: Readonly<Record<EpfPart | "F", string>> = {
 
 const ROUNDING = "Each share is rounded up to the next ringgit separately.";
 
+/** Above this, the Part A and C employer rates drop (the schedule's bands, checked against every row). */
+export const EMPLOYER_RATE_STEP_SEN = 500_000;
+
+/**
+ * The rates behind the band amounts up to RM20,000: each band's amount is the rate applied to the
+ * band's upper limit, rounded up to the next ringgit, except the first band (up to RM10), which is
+ * nil. Every row of the 2025 schedule fits this; a test checks it against the table.
+ */
+export const BAND_RATES: Readonly<
+  Record<EpfPart, { employee: number; employerUpTo5000: number; employerAbove5000: number }>
+> = {
+  A: { employee: 110, employerUpTo5000: 130, employerAbove5000: 120 },
+  C: { employee: 55, employerUpTo5000: 65, employerAbove5000: 60 },
+  E: { employee: 0, employerUpTo5000: 40, employerAbove5000: 40 },
+};
+
+function bandRule(part: EpfPart, wages: number): string {
+  const r = BAND_RATES[part];
+  const rates =
+    r.employerUpTo5000 === r.employerAbove5000
+      ? `${pct(r.employee)} employee and ${pct(r.employerUpTo5000)} employer`
+      : `${pct(r.employee)} employee, and ${pct(r.employerUpTo5000)} employer up to RM5,000 or ${pct(r.employerAbove5000)} above it (this salary: ${pct(wages > EMPLOYER_RATE_STEP_SEN ? r.employerAbove5000 : r.employerUpTo5000)})`;
+  return `Up to RM20,000 the schedule's band amounts apply: ${rates}, each applied to the top of the band and rounded up to the next ringgit. Up to RM10, nothing is paid.`;
+}
+
 function partFor(input: EpfInput): EpfPart | "F" {
   if (input.citizenship === "non_malaysian" && input.registeredWithEpfBefore1Aug1998 !== true) {
     return "F";
@@ -67,7 +92,7 @@ export function calculateEpf(input: EpfInput, options: { now?: Date } = {}): Epf
   const employer = band?.employer ?? ceilPerMilleToRinggit(wages, rates.employer);
 
   let rule: string;
-  if (band !== undefined) rule = `${WHO[part]} Up to RM20,000 the schedule's band amounts apply.`;
+  if (band !== undefined) rule = `${WHO[part]} ${bandRule(part as EpfPart, wages)}`;
   else if (part === "F") rule = `${WHO[part]} ${ROUNDING}`;
   else {
     rule = `${WHO[part]} Above RM20,000: ${pct(rates.employee)} employee and ${pct(rates.employer)} employer of the wages. ${ROUNDING}`;
