@@ -63,6 +63,8 @@ export async function runCli(
   console.log(`Judge: ${ran.judgeProvider}/${ran.judgeModel}`);
   console.log(renderScorecardMarkdown(scorecard));
   console.log(`Scorecard written to ${jsonPath} and ${markdownPath}`);
+  // Printed on a passing run too: the gate allows a few Layer 1 misses, and those answers are wanted.
+  for (const line of failedAnswerLines(scorecard)) console.log(line);
 
   if (!scorecard.isGatePassed) {
     console.error("Eval gate failed:");
@@ -72,6 +74,21 @@ export async function runCli(
     return 1;
   }
   return 0;
+}
+
+/**
+ * The final answer of every case that failed Layer 1, in a collapsed group of the Actions log. The
+ * scorecard artifact has them too, but the log is easier to reach, and a grader fix needs the exact
+ * wording as a test fixture. Eval prompts are synthetic, so the answers hold no personal data.
+ */
+export function failedAnswerLines(scorecard: Scorecard): string[] {
+  const failed = scorecard.cases.filter((c) => !c.layer1.isPassed && c.agentError === null);
+  if (failed.length === 0) return [];
+  return [
+    "::group::Final answers of the cases that failed Layer 1",
+    ...failed.flatMap((c) => [`----- ${c.id} -----`, c.finalAnswer]),
+    "::endgroup::",
+  ];
 }
 
 function withAgent(agent: EvalAgent | undefined): { readonly agent?: EvalAgent } {
