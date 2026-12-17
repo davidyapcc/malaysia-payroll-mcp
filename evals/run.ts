@@ -69,9 +69,25 @@ export async function runCli(
     for (const reason of scorecard.gateFailures) {
       console.error(`  - ${reason}`);
     }
+    for (const line of failedAnswerLines(scorecard)) console.log(line);
     return 1;
   }
   return 0;
+}
+
+/**
+ * The final answer of every case that failed Layer 1, in a collapsed group of the Actions log. The
+ * scorecard artifact has them too, but the log is easier to reach, and a grader fix needs the exact
+ * wording as a test fixture. Eval prompts are synthetic, so the answers hold no personal data.
+ */
+export function failedAnswerLines(scorecard: Scorecard): string[] {
+  const failed = scorecard.cases.filter((c) => !c.layer1.isPassed && c.agentError === null);
+  if (failed.length === 0) return [];
+  return [
+    "::group::Final answers of the cases that failed Layer 1",
+    ...failed.flatMap((c) => [`----- ${c.id} -----`, c.finalAnswer]),
+    "::endgroup::",
+  ];
 }
 
 function withAgent(agent: EvalAgent | undefined): { readonly agent?: EvalAgent } {

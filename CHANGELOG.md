@@ -2,6 +2,13 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
+## Unreleased
+
+### Changed
+
+- Agent eval: a refusal that says the opt-out is "unavailable" or "not open to" someone now counts as explaining it. Claude Haiku words it that way on the fallback run.
+- Agent eval: when the gate fails, the CI log prints the final answer of each case that failed Layer 1, in a collapsed group, so a grader fix can use the exact wording as a test fixture.
+
 ## 0.4.1 (2026-12-10)
 
 No tool results changed, and the npm package's code is the same as in 0.4.0. This release only adds registry metadata.

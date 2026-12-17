@@ -10,7 +10,7 @@ import {
   type MessagesCreateParams,
   type MessagesResponseLike,
 } from "../../evals/providers.js";
-import { runCli } from "../../evals/run.js";
+import { failedAnswerLines, runCli } from "../../evals/run.js";
 import { loadEvalCases, runEvalSuite, writeScorecardFiles } from "../../evals/runner.js";
 import { buildScorecard, DEFAULT_THRESHOLDS } from "../../evals/scorecard.js";
 import {
@@ -378,6 +378,36 @@ describe("scorecard file output and CLI exit codes", () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("failedAnswerLines", () => {
+  const scorecardWith = (cases: readonly unknown[]) =>
+    ({ cases }) as unknown as Parameters<typeof failedAnswerLines>[0];
+  const caseOf = (id: string, isPassed: boolean, agentError: string | null = null) => ({
+    id,
+    finalAnswer: `answer of ${id}`,
+    layer1: { isPassed },
+    agentError,
+  });
+
+  it("prints the final answer of each case that failed Layer 1, in a collapsed log group", () => {
+    const lines = failedAnswerLines(
+      scorecardWith([caseOf("EPF-01", false), caseOf("EPF-02", true), caseOf("NP-04", false)]),
+    );
+    expect(lines).toEqual([
+      "::group::Final answers of the cases that failed Layer 1",
+      "----- EPF-01 -----",
+      "answer of EPF-01",
+      "----- NP-04 -----",
+      "answer of NP-04",
+      "::endgroup::",
+    ]);
+  });
+
+  it("prints nothing when no case failed, or the only failure is an agent error", () => {
+    expect(failedAnswerLines(scorecardWith([caseOf("EPF-02", true)]))).toEqual([]);
+    expect(failedAnswerLines(scorecardWith([caseOf("EPF-01", false, "timeout")]))).toEqual([]);
   });
 });
 
