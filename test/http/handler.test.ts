@@ -7,6 +7,7 @@ import {
   type RateLimiter,
   type RequestLog,
   siteRoute,
+  withCors,
   withIpRateLimit,
   withRequestLog,
 } from "../../src/http/handler.js";
@@ -245,6 +246,49 @@ describe("remote HTTP handler", () => {
     expect(response.status).toBe(200);
     expect(keys).toEqual(["ip:203.0.113.9"]);
     expect(ipKey(new Request(`${BASE}/mcp`))).toBe("ip:unknown");
+  });
+
+  it("answers a browser's preflight on the open endpoint without calling the route", async () => {
+    let calls = 0;
+    const handler = withCors(async () => {
+      calls += 1;
+      return new Response("served");
+    });
+
+    const preflight = await handler(
+      new Request(`${BASE}/mcp`, {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://inspector.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization, content-type, mcp-protocol-version",
+        },
+      }),
+    );
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    // "*" alone doesn't cover Authorization, which a client that once signed in may still send.
+    expect(preflight.headers.get("access-control-allow-headers")).toBe("authorization, *");
+    expect(calls).toBe(0);
+  });
+
+  it("lets a browser read every answer from the open endpoint, a refusal included", async () => {
+    const served = createMcpRoute(createServer);
+    const refused = createMcpRoute(createServer, {
+      rateLimiter: { limit: async () => ({ success: false }) },
+    });
+    const ping = () => rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+
+    const ok = await withCors((request) => served(request, ipKey(request)))(ping());
+    const tooMany = await withCors((request) => refused(request, ipKey(request)))(ping());
+
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await ok.text()).toContain('"id":1');
+    expect(tooMany.status).toBe(429);
+    expect(tooMany.headers.get("access-control-allow-origin")).toBe("*");
+    expect(tooMany.headers.get("retry-after")).toBe("60");
   });
 
   it("logs the RPC method on the signed-in path too", async () => {

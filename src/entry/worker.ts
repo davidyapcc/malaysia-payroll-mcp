@@ -13,6 +13,7 @@ import {
   MCP_PATH,
   type RateLimiter,
   siteRoute,
+  withCors,
   withIpRateLimit,
   withRequestLog,
 } from "../http/handler.js";
@@ -54,7 +55,7 @@ const SIGN_IN_WRITES: ReadonlySet<string> = new Set([
  */
 const providers = new Map<string, OAuthProvider<Env>>();
 let mcpRoute: ReturnType<typeof createMcpRoute> | undefined;
-let openMcpRoute: ReturnType<typeof createMcpRoute> | undefined;
+let openMcpRoute: Fetch | undefined;
 
 function providerFor(origin: string): OAuthProvider<Env> {
   let provider = providers.get(origin);
@@ -102,8 +103,11 @@ export default {
     const serve: Fetch = (req) => {
       const url = new URL(req.url);
       if (url.pathname === MCP_PATH) {
-        openMcpRoute ??= createMcpRoute(createServer, { rateLimiter: env.IP_RATE_LIMITER });
-        return openMcpRoute(req, ipKey(req));
+        if (!openMcpRoute) {
+          const route = createMcpRoute(createServer, { rateLimiter: env.IP_RATE_LIMITER });
+          openMcpRoute = withCors((open) => route(open, ipKey(open)));
+        }
+        return openMcpRoute(req);
       }
       return providerFor(url.origin).fetch(req, env, ctx);
     };

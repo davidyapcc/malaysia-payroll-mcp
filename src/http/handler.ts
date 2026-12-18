@@ -112,16 +112,49 @@ function tooManyRequests(): Response {
   return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60" });
 }
 
-/**
- * Limits, per IP, the requests named in `limited` (as "METHOD /path"): the ones that make the OAuth
- * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
- * daily quota, because the limiter's longest window is a minute (ADR 0008).
- */
 /** The rate-limit key for a caller with no token: their IP, as Cloudflare reports it. */
 export function ipKey(request: Request): string {
   return `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
 }
 
+/**
+ * Any origin may call: nothing here is authenticated by cookie (ADR 0007). "*" doesn't cover
+ * Authorization, which a client that once signed in on this path may still send.
+ */
+const CORS_HEADERS: Readonly<Record<string, string>> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "*",
+  "access-control-allow-headers": "authorization, *",
+  "access-control-expose-headers": "*",
+  "access-control-max-age": "86400",
+};
+
+/**
+ * Lets browser-based clients such as MCP Inspector use the open path: answers the preflight
+ * (`OPTIONS`) itself and adds CORS headers to every response, a 429 included. The OAuth library
+ * does this for the routes it guards, and the open path never reaches it (ADR 0010).
+ */
+export function withCors(inner: Fetch): Fetch {
+  return async (request) => {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+    const response = await inner(request);
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(CORS_HEADERS)) headers.set(name, value);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+}
+
+/**
+ * Limits, per IP, the requests named in `limited` (as "METHOD /path"): the ones that make the OAuth
+ * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
+ * daily quota, because the limiter's longest window is a minute (ADR 0008).
+ */
 export function withIpRateLimit(
   inner: Fetch,
   rateLimiter: RateLimiter | undefined,

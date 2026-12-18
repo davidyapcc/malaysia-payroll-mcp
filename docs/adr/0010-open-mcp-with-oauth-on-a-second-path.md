@@ -8,7 +8,7 @@ Sign-in protects nothing secret here. The tools are a calculator over public rat
 
 ## Decisions
 
-- **`/mcp` is open.** It serves the same server with no token, rate-limited per IP by its own binding (`IP_RATE_LIMITER`, 600 requests a minute, as ADR 0007 sized it for a shared vendor address). The Worker answers it before `OAuthProvider`, so no `401` is ever sent there and no client starts a sign-in.
+- **`/mcp` is open.** It serves the same server with no token, rate-limited per IP by its own binding (`IP_RATE_LIMITER`, 600 requests a minute, as ADR 0007 sized it for a shared vendor address). The Worker answers it before `OAuthProvider`, so no `401` is ever sent there and no client starts a sign-in. `OAuthProvider` was also what added CORS headers, so the open path adds its own, for any origin as in ADR 0007.
 - **`/mcp/auth` keeps ADR 0008 unchanged:** the same server, behind OAuth 2.1 with GitHub sign-in, the `payroll:calculate` scope and a per-user limit of 60 a minute. Its protected-resource metadata is at `/.well-known/oauth-protected-resource/mcp/auth`, and tokens are bound to `/mcp/auth`.
 - **The Registry lists only `/mcp`.** Listing `/mcp/auth` as a second remote would send crawlers back to a sign-in.
 - **Not chosen: an open `initialize` and `tools/list` with sign-in only for `tools/call`.** Many clients handle authorization only when they connect, so a `401` in the middle of a session would show up as a failed tool call, not as a sign-in.
