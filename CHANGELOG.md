@@ -2,9 +2,9 @@
 
 Versioning rules are in [docs/architecture.md](docs/architecture.md#release-and-infrastructure).
 
-## Unreleased
+## 0.4.2 (2026-12-18)
 
-No tool results changed. Nothing changes for stdio users.
+No tool results changed: every number the server returns is the same as in 0.4.1. The npm package changes only in the rule text of `calculate_epf` and `calculate_mtd` (below); the rest of this release is the hosted endpoint and the agent eval.
 
 ### Changed
 
