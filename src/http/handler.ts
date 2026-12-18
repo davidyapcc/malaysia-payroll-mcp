@@ -2,8 +2,11 @@ import { createMcpHandler, type McpServerFactory } from "@modelcontextprotocol/s
 import { SERVER_NAME } from "../mcp/server.js";
 import { VERSION } from "../version.js";
 
-/** Path the MCP endpoint is served on. */
+/** Path the open MCP endpoint is served on: no sign-in, rate-limited per IP (ADR 0010). */
 export const MCP_PATH = "/mcp";
+
+/** Path the same server is served on behind OAuth, with GitHub sign-in (ADR 0008, ADR 0010). */
+export const MCP_AUTH_PATH = "/mcp/auth";
 
 /** The most of a request body read to find the JSON-RPC method for the log. Real calls are far smaller. */
 export const MAX_LOGGED_BODY_BYTES = 64 * 1024;
@@ -109,6 +112,44 @@ function tooManyRequests(): Response {
   return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "60" });
 }
 
+/** The rate-limit key for a caller with no token: their IP, as Cloudflare reports it. */
+export function ipKey(request: Request): string {
+  return `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+}
+
+/**
+ * Any origin may call: nothing here is authenticated by cookie (ADR 0007). "*" doesn't cover
+ * Authorization, which a client that once signed in on this path may still send.
+ */
+const CORS_HEADERS: Readonly<Record<string, string>> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "*",
+  "access-control-allow-headers": "authorization, *",
+  "access-control-expose-headers": "*",
+  "access-control-max-age": "86400",
+};
+
+/**
+ * Lets browser-based clients such as MCP Inspector use the open path: answers the preflight
+ * (`OPTIONS`) itself and adds CORS headers to every response, a 429 included. The OAuth library
+ * does this for the routes it guards, and the open path never reaches it (ADR 0010).
+ */
+export function withCors(inner: Fetch): Fetch {
+  return async (request) => {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+    const response = await inner(request);
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(CORS_HEADERS)) headers.set(name, value);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+}
+
 /**
  * Limits, per IP, the requests named in `limited` (as "METHOD /path"): the ones that make the OAuth
  * library write to KV before anyone has signed in. It slows one caller down. It can't protect a
@@ -121,15 +162,16 @@ export function withIpRateLimit(
 ): Fetch {
   return async (request) => {
     if (rateLimiter && limited.has(`${request.method} ${new URL(request.url).pathname}`)) {
-      const key = `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
-      if (!(await rateLimiter.limit({ key })).success) return tooManyRequests();
+      if (!(await rateLimiter.limit({ key: ipKey(request) })).success) return tooManyRequests();
     }
     return inner(request);
   };
 }
 
 function isMcpPost(request: Request): boolean {
-  return request.method === "POST" && new URL(request.url).pathname === MCP_PATH;
+  if (request.method !== "POST") return false;
+  const { pathname } = new URL(request.url);
+  return pathname === MCP_PATH || pathname === MCP_AUTH_PATH;
 }
 
 /**
@@ -168,8 +210,8 @@ export function withRequestLog(inner: Fetch, options: RequestLogOptions = {}): F
 
 /**
  * The MCP endpoint itself: stateless HTTP for 2026-07-28 requests, and 2025-era requests through
- * the SDK's stateless fallback. `callerKey` is who the rate limit counts against: the signed-in
- * user, once OAuth has validated the token.
+ * the SDK's stateless fallback. `callerKey` is who the rate limit counts against: the caller's IP on
+ * the open path (`ipKey`), or the signed-in user once OAuth has validated the token.
  */
 export function createMcpRoute(
   factory: McpServerFactory,
@@ -196,7 +238,8 @@ export function siteRoute(request: Request): Response {
       description:
         "MCP server for Malaysian statutory payroll deductions (EPF, SOCSO, SKBBK, EIS, MTD/PCB), with a citation behind every number.",
       mcpEndpoint: MCP_PATH,
-      auth: "OAuth 2.1. Your MCP client asks you to sign in with GitHub.",
+      mcpAuthEndpoint: MCP_AUTH_PATH,
+      auth: `None on ${MCP_PATH}, which is rate-limited per IP. ${MCP_AUTH_PATH} is the same server behind OAuth 2.1: your MCP client asks you to sign in with GitHub.`,
       docs: REPO_URL,
       privacy: "Nothing you send is stored, and request bodies are never logged.",
       disclaimer: "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN.",

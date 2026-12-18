@@ -1,6 +1,6 @@
 /**
  * The authorization server's own pages: the consent page at `/authorize` and GitHub sign-in at
- * `/callback` (ADR 0008). Discovery, client registration, tokens and the 401 challenge on `/mcp` are
+ * `/callback` (ADR 0008). Discovery, client registration, tokens and the 401 challenge on `/mcp/auth` are
  * answered by `@cloudflare/workers-oauth-provider`, wired in `src/entry/worker.ts`.
  *
  * Nothing here imports that library at runtime: it imports `cloudflare:workers`, which Node can't

@@ -44,11 +44,11 @@ malaysia-payroll-mcp/
 │   │   ├── tools/*.ts         # zod schemas plus thin adapters into core
 │   │   └── resources.ts       # tables exposed as resources
 │   ├── http/
-│   │   ├── handler.ts         # remote endpoint: /mcp route, info page, health, rate limit, body-free logs
+│   │   ├── handler.ts         # remote endpoint: /mcp and /mcp/auth routes, info page, health, rate limit, body-free logs
 │   │   └── auth.ts            # consent page, GitHub sign-in, scope check (ADR 0008)
 │   └── entry/
 │       ├── stdio.ts           # bin entry for Claude Desktop and Claude Code
-│       └── worker.ts          # Cloudflare Worker: OAuthProvider in front of /mcp (ADR 0007, 0008)
+│       └── worker.ts          # Cloudflare Worker: open /mcp, OAuthProvider in front of /mcp/auth (ADR 0007, 0008, 0010)
 ├── test/
 │   ├── golden/cases.json      # one file, IDs match golden-cases.md
 │   └── *.test.ts
@@ -134,7 +134,7 @@ Resources: `payroll://tables/{kind}/{effectiveFrom}`, for example `payroll://tab
 | Generated tables up to date | `pnpm gen:tables:check` (fails on any changed, missing or stale generated file) | every PR | required |
 | Golden unit tests | Vitest | every PR, Node 24 and 26 | required, 100% coverage of `src/` (except `src/entry/`) and `evals/` (except the `evals/run.ts` and `evals/compare.ts` entry points; their logic, `runCli` and `runCompareCli`, is tested) |
 | MCP contract | Vitest plus `InMemoryTransport` client | every PR | required |
-| Worker wiring | `pnpm smoke:worker`: runs the Worker under `wrangler dev` and checks `/health`, the 401 on `/mcp`, the OAuth metadata and the sign-in rate limit | every PR, and before each deploy | required |
+| Worker wiring | `pnpm smoke:worker`: runs the Worker under `wrangler dev` and checks `/health`, `tools/list` and the CORS preflight on the open `/mcp`, the 401 on `/mcp/auth`, the OAuth metadata, the sign-in rate limit and the per-IP limit on `/mcp` | every PR, and before each deploy | required |
 | Agent eval | `evals/run.ts`, agent and judge `gpt-4o` (`OPENAI_API_KEY`), temperature 0 (ADR 0004) | same-repo PRs touching `src/`, `evals/`, or dependencies (Dependabot PRs skipped), and manual `workflow_dispatch` runs | required: Layer 1 >= 32/34 standard cases, every refusal case passes, Layer 2 mean >= 4.0/5.0, 0 hallucinated citations, 0 judge errors, 0 agent errors, all 6 seeded controls caught |
 | Manual | MCP Inspector, Claude Desktop, Claude Code, and a manual eval run (`workflow_dispatch`) | before each tag | checklist |
 
@@ -147,7 +147,7 @@ Releases are tagged on GitHub. `.github/workflows/publish.yml` publishes each ve
 - **Versioning.** A new rate table is a minor version. So is any fix that changes a number, with a "results changed" note in the release notes, never a quiet patch. A schema change that breaks callers is a major version. Patch versions cover everything else.
 - **Publishing.** Pushing a version tag (a bare number such as `0.2.0`, no `v` prefix) runs `publish.yml`. A `check` job with no publishing rights checks the tag equals the version in `package.json` and `server.json` and runs `pnpm check`. Only then does the `publish` job, which holds `id-token: write`, build and publish to npm through trusted publishing (OIDC, provenance is automatic), then to the MCP Registry with `mcp-publisher login github-oidc` (the download is checked against a pinned SHA-256). Actions are pinned to commit SHAs; Dependabot updates them. No npm token is stored. The first npm publish (0.2.0) was manual, because trusted publishing can only be configured on a package that already exists; 0.3.0 and later publish from CI. Publish runs on Node 24.
 - **Registry identity.** `server.json` `name` and `package.json` `mcpName` are both `io.github.davidyapcc/malaysia-payroll-mcp`. A release bumps the version in four places: `package.json`, `src/version.ts` and both `version` fields in `server.json`. `test/server-json.test.ts` and `test/version.test.ts` fail if they drift, and the publish workflow checks the tag against `package.json` before running them. The Registry is still in preview and may reset, so don't treat the listing as permanent.
-- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until ADR 0008, which adds OAuth with GitHub sign-in.
+- **Distribution.** v1.0 ships over stdio only (`npx -y malaysia-payroll-mcp`). No MCPB bundle. v1.1 adds the Cloudflare Workers endpoint (ADR 0007), which works as an authless custom connector in claude.ai (paid plans) until ADR 0008, which adds OAuth with GitHub sign-in. ADR 0010 opens `/mcp` again and moves sign-in to `/mcp/auth`.
 - **Dependencies.** Dependabot, weekly, minor and patch updates grouped into one PR. CI alone decides whether it merges. Dependabot PRs skip the eval job, because they can't read repo secrets, and a skipped job reports as passing.
 
 ## Open decisions

@@ -2,10 +2,12 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createMcpRoute,
+  ipKey,
   MAX_LOGGED_BODY_BYTES,
   type RateLimiter,
   type RequestLog,
   siteRoute,
+  withCors,
   withIpRateLimit,
   withRequestLog,
 } from "../../src/http/handler.js";
@@ -225,6 +227,90 @@ describe("remote HTTP handler", () => {
     expect(logs[0]?.rpcMethod).toBeUndefined();
   });
 
+  it("limits the open endpoint per IP", async () => {
+    const keys: string[] = [];
+    const route = createMcpRoute(createServer, {
+      rateLimiter: {
+        limit: async ({ key }) => {
+          keys.push(key);
+          return { success: true };
+        },
+      },
+    });
+    const request = rpc(
+      { jsonrpc: "2.0", id: 1, method: "ping" },
+      { "cf-connecting-ip": "203.0.113.9" },
+    );
+    const response = await route(request, ipKey(request));
+
+    expect(response.status).toBe(200);
+    expect(keys).toEqual(["ip:203.0.113.9"]);
+    expect(ipKey(new Request(`${BASE}/mcp`))).toBe("ip:unknown");
+  });
+
+  it("answers a browser's preflight on the open endpoint without calling the route", async () => {
+    let calls = 0;
+    const handler = withCors(async () => {
+      calls += 1;
+      return new Response("served");
+    });
+
+    const preflight = await handler(
+      new Request(`${BASE}/mcp`, {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://inspector.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization, content-type, mcp-protocol-version",
+        },
+      }),
+    );
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    // "*" alone doesn't cover Authorization, which a client that once signed in may still send.
+    expect(preflight.headers.get("access-control-allow-headers")).toBe("authorization, *");
+    expect(calls).toBe(0);
+  });
+
+  it("lets a browser read every answer from the open endpoint, a refusal included", async () => {
+    const served = createMcpRoute(createServer);
+    const refused = createMcpRoute(createServer, {
+      rateLimiter: { limit: async () => ({ success: false }) },
+    });
+    const ping = () => rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+
+    const ok = await withCors((request) => served(request, ipKey(request)))(ping());
+    const tooMany = await withCors((request) => refused(request, ipKey(request)))(ping());
+
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await ok.text()).toContain('"id":1');
+    expect(tooMany.status).toBe(429);
+    expect(tooMany.headers.get("access-control-allow-origin")).toBe("*");
+    expect(tooMany.headers.get("retry-after")).toBe("60");
+  });
+
+  it("logs the RPC method on the signed-in path too", async () => {
+    const logs: RequestLog[] = [];
+    const route = createMcpRoute(createServer);
+    const handler = withRequestLog((request) => route(request, "user-1"), {
+      log: (entry) => logs.push(entry),
+    });
+    const ping = rpc({ jsonrpc: "2.0", id: 1, method: "ping" });
+    await handler(new Request(`${BASE}/mcp/auth`, ping));
+
+    expect(logs).toEqual([
+      {
+        path: "/mcp/auth",
+        httpMethod: "POST",
+        rpcMethod: "ping",
+        status: 200,
+        ms: expect.any(Number),
+      },
+    ]);
+  });
+
   it("limits the listed requests per IP and lets every other request through", async () => {
     const keys: string[] = [];
     const limiter: RateLimiter = {
@@ -273,6 +359,7 @@ describe("remote HTTP handler", () => {
       name: SERVER_NAME,
       version: VERSION,
       mcpEndpoint: "/mcp",
+      mcpAuthEndpoint: "/mcp/auth",
     });
 
     const health = siteRoute(new Request(`${BASE}/health`));

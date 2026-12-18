@@ -11,10 +11,18 @@ status_of() {
 check() {
   local url="$1"
   curl --fail --silent --show-error "$url/health"
-  # /mcp must refuse a request without a token, pointing at the OAuth metadata.
-  test "$(status_of -X POST "$url/mcp" -H 'content-type: application/json' \
+  # /mcp is open: tools/list answers without a token (ADR 0010).
+  curl --fail --silent --show-error -X POST "$url/mcp" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-06-18' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q calculate_epf
+  # A browser's preflight on /mcp must pass: the OAuth library no longer answers it (ADR 0010).
+  curl --fail --silent --show-error --include -X OPTIONS "$url/mcp" \
+    -H 'origin: https://inspector.example' -H 'access-control-request-method: POST' \
+    | grep -qi '^access-control-allow-origin: \*'
+  # /mcp/auth must refuse a request without a token, pointing at the OAuth metadata.
+  test "$(status_of -X POST "$url/mcp/auth" -H 'content-type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = 401
-  curl --fail --silent --show-error "$url/.well-known/oauth-protected-resource/mcp"
+  curl --fail --silent --show-error "$url/.well-known/oauth-protected-resource/mcp/auth"
 }
 
 if [ $# -ge 1 ]; then
@@ -42,5 +50,12 @@ for _ in 1 2 3 4 5 6; do
     -d '{"redirect_uris":["http://localhost:9999/callback"],"client_name":"smoke"}')"
 done
 test "$status" = 429
+
+# Local only, because it spends 1,201 requests: the open /mcp allows 600 a minute per IP
+# (wrangler.jsonc), and a misnamed binding would lift that limit without failing anything else.
+# Windows follow the clock, so 1,201 requests put at least 601 in one minute whenever they start.
+statuses="$(status_of -X POST "$url/mcp?n=[1-1201]" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
+[[ "$statuses" == *429* ]]
 echo
 echo "Worker smoke test passed."

@@ -409,7 +409,7 @@ describe("protectMcp", () => {
   const route = async (_request: Request, key: string) => new Response(key);
   const insufficient = (_auth: unknown, scope: string[]) =>
     new Response(scope.join(","), { status: 403 });
-  const request = new Request(`${ORIGIN}/mcp`, { method: "POST" });
+  const request = new Request(`${ORIGIN}/mcp/auth`, { method: "POST" });
 
   it("passes a token with the scope to the MCP route, keyed by user", async () => {
     const response = await protectMcp(route, insufficient)(request, {
