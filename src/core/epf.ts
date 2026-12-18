@@ -28,8 +28,11 @@ export interface EpfResult {
   readonly explanation: string;
 }
 
-/** Per-mille rates: above RM20,000 for the table parts (the note in each part), and Part F. */
-const RATES: Readonly<Record<EpfPart | "F", { employee: number; employer: number }>> = {
+/**
+ * Per-mille rates: above RM20,000 for the table parts (the note in each part), and Part F. The
+ * table parts' band amounts use the same rates, except the employer's up to RM5,000 (below).
+ */
+export const RATES: Readonly<Record<EpfPart | "F", { employee: number; employer: number }>> = {
   A: { employee: 110, employer: 120 },
   C: { employee: 55, employer: 60 },
   E: { employee: 0, employer: 40 },
@@ -44,6 +47,34 @@ const WHO: Readonly<Record<EpfPart | "F", string>> = {
 };
 
 const ROUNDING = "Each share is rounded up to the next ringgit separately.";
+
+/** Up to this, the Part A and C employer rates are higher than RATES. */
+export const EMPLOYER_RATE_STEP_SEN = 500_000;
+
+/** Employer per-mille rates behind the band amounts up to RM5,000. Above it, RATES applies. */
+export const EMPLOYER_RATES_UP_TO_STEP: Readonly<Record<EpfPart, number>> = {
+  A: 130,
+  C: 65,
+  E: 40,
+};
+
+/**
+ * Names the rates behind the band amounts up to RM20,000: each band's amount is the rate applied to
+ * the band's upper limit, rounded up to the next ringgit, except the first band (up to RM10), which
+ * is nil. A test checks this against every row of every schedule.
+ */
+function bandRule(part: EpfPart, band: EpfBand): string {
+  const { employee, employer } = RATES[part];
+  const employerUpToStep = EMPLOYER_RATES_UP_TO_STEP[part];
+  const employerHere = band.upTo > EMPLOYER_RATE_STEP_SEN ? employer : employerUpToStep;
+  // In the nil band no rate is applied, so none is named for this salary.
+  const thisSalary = band.employer === 0 ? "" : ` (this salary: ${pct(employerHere)})`;
+  const rates =
+    employerUpToStep === employer
+      ? `${pct(employee)} employee and ${pct(employer)} employer`
+      : `${pct(employee)} employee, and ${pct(employerUpToStep)} employer up to RM5,000 or ${pct(employer)} above it${thisSalary}`;
+  return `Up to RM20,000 the schedule's band amounts apply: ${rates}, each applied to the top of the band and rounded up to the next ringgit. Up to RM10, nothing is paid.`;
+}
 
 function partFor(input: EpfInput): EpfPart | "F" {
   if (input.citizenship === "non_malaysian" && input.registeredWithEpfBefore1Aug1998 !== true) {
@@ -67,7 +98,7 @@ export function calculateEpf(input: EpfInput, options: { now?: Date } = {}): Epf
   const employer = band?.employer ?? ceilPerMilleToRinggit(wages, rates.employer);
 
   let rule: string;
-  if (band !== undefined) rule = `${WHO[part]} Up to RM20,000 the schedule's band amounts apply.`;
+  if (band !== undefined) rule = `${WHO[part]} ${bandRule(part as EpfPart, band)}`;
   else if (part === "F") rule = `${WHO[part]} ${ROUNDING}`;
   else {
     rule = `${WHO[part]} Above RM20,000: ${pct(rates.employee)} employee and ${pct(rates.employer)} employer of the wages. ${ROUNDING}`;

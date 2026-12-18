@@ -73,7 +73,7 @@ returns the following (amounts in RM, output from a real run):
       "item": "EPF",
       "employee": 550,
       "employer": 650,
-      "rule": "Part A applies to Malaysians, permanent residents and non-Malaysians registered before 1 Aug 1998, under 60. Up to RM20,000 the schedule's band amounts apply.",
+      "rule": "Part A applies to Malaysians, permanent residents and non-Malaysians registered before 1 Aug 1998, under 60. Up to RM20,000 the schedule's band amounts apply: 11% employee, and 13% employer up to RM5,000 or 12% above it (this salary: 13%), each applied to the top of the band and rounded up to the next ringgit. Up to RM10, nothing is paid.",
       "tableRow": "Part A, RM4,980.01 to RM5,000.00",
       "source": {
         "title": "EPF Act 1991, Third Schedule (from 1 October 2025)",
@@ -83,7 +83,7 @@ returns the following (amounts in RM, output from a real run):
       "effectiveFrom": "2025-10-01"
     }
   ],
-  "explanation": "EPF: employee RM550.00, employer RM650.00. Part A applies to Malaysians, permanent residents and non-Malaysians registered before 1 Aug 1998, under 60. Up to RM20,000 the schedule's band amounts apply. Table row: Part A, RM4,980.01 to RM5,000.00. Source: EPF Act 1991, Third Schedule (from 1 October 2025), in effect from 2025-10-01.",
+  "explanation": "EPF: employee RM550.00, employer RM650.00. Part A applies to Malaysians, permanent residents and non-Malaysians registered before 1 Aug 1998, under 60. Up to RM20,000 the schedule's band amounts apply: 11% employee, and 13% employer up to RM5,000 or 12% above it (this salary: 13%), each applied to the top of the band and rounded up to the next ringgit. Up to RM10, nothing is paid. Table row: Part A, RM4,980.01 to RM5,000.00. Source: EPF Act 1991, Third Schedule (from 1 October 2025), in effect from 2025-10-01.",
   "disclaimer": "Not tax or legal advice, and not verified by KWSP, PERKESO or LHDN. Fixed monthly salaries only: overtime, commission, bonuses and arrears are not supported. Check results against the cited source."
 }
 ```

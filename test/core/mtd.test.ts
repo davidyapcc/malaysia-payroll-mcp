@@ -233,3 +233,29 @@ describe("calculateMtd", () => {
     expect(() => calculateMtd(input)).toThrow(message);
   });
 });
+
+describe("calculateMtd reliefs in the rule", () => {
+  const base = {
+    monthlySalary: 5500,
+    epfEmployee: 605,
+    payPeriod: "2026-02",
+    yearToDate: { remuneration: 5500, epf: 605, mtd: 110 },
+  };
+  const ruleOf = (input: Partial<MtdInput>) =>
+    calculateMtd({ ...base, ...input } as MtdInput).citations[0]?.rule ?? "";
+
+  it("names each relief P subtracts, with the child relief per child", () => {
+    expect(ruleOf({ taxCategory: 3, children: 3 })).toContain(
+      "Reliefs: individual RM9,000.00, 3 children at RM2,000.00 each (RM6,000.00), plus EPF relief.",
+    );
+    expect(ruleOf({ taxCategory: 3, children: 1 })).toContain(
+      "1 child at RM2,000.00 each (RM2,000.00)",
+    );
+    expect(ruleOf({ taxCategory: 1 })).toContain(
+      "Reliefs: individual RM9,000.00, plus EPF relief.",
+    );
+    expect(ruleOf({ taxCategory: 2, tp1Reliefs: 300 })).toContain(
+      "Reliefs: individual RM9,000.00, spouse RM4,000.00, TP1 reliefs RM300.00, plus EPF relief.",
+    );
+  });
+});
