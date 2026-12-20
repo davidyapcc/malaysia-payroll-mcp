@@ -12,10 +12,7 @@ import {
 import { hasDisclaimer } from "./disclaimer.ts";
 
 export type ToolName =
-  | "calculate_epf"
-  | "calculate_socso_eis"
-  | "calculate_mtd"
-  | "calculate_net_pay";
+  "calculate_epf" | "calculate_socso_eis" | "calculate_mtd" | "calculate_net_pay";
 
 export const MIN_RUBRIC_SCORE = 1;
 export const MAX_RUBRIC_SCORE = 5;
